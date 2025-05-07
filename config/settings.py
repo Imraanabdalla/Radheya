@@ -4,7 +4,8 @@
 class Config:
     # API Keys
     WOLFRAM_APP_ID = "REMOVED"
-    GENAI_API_KEY = "REMOVED"
+    # GENAI_API_KEY = "REMOVED"
+    GEMINI_API_KEY="REMOVED"
     WEATHER_API_KEY = "REMOVED"
     NEWS_API_KEY = "REMOVED"
 
@@ -16,6 +17,7 @@ class Config:
 
     # Email Contact List
     EMAIL_CONTACTS = {
+        "Contact": "contact@example.com",
         "Contact": "contact@example.com",
         "Contact": "contact@example.com",
         "Contact": "contact@example.com",
