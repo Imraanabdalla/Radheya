@@ -2,6 +2,9 @@
 
 **Control your PC by voice, with any AI model.**
 
+[![Tests](https://github.com/Owskar/Radheya/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Owskar/Radheya/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
 > I've called my laptop *Radheya* since 2021. Then I taught it to listen.
 >
 > Radheya is another name for Karna, the loyal and generous hero of the Mahabharata.
@@ -196,3 +199,11 @@ data/                   created at runtime: assistant.db, logs, screenshots
 - **Gmail login fails:** you need an **App Password** (2-step verification on), not your normal password.
 - **Weather and news** come from free services by default. [Open-Meteo](https://open-meteo.com/en/terms) is free for non-commercial use only; for a commercial product set `OPENWEATHER_API_KEY`.
 - Logs: `data/logs/assistant.log`.
+
+## 🤝 Contributing
+
+Bug reports, ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## 📄 License
+
+[MIT](LICENSE)

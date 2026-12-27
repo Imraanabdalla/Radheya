@@ -1,0 +1,32 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "**Remove API keys, passwords and personal data** from everything you paste here."
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you say or type, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: dropdown
+    id: version
+    attributes:
+      label: Which version do you use?
+      options: [Desktop app, Terminal mode, Web version, Docker]
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: AI provider and model
+      placeholder: Gemini, or "none"
+  - type: textarea
+    id: check
+    attributes:
+      label: Output of run_windows.bat --check
+      description: Remove anything private first.
+      render: text
