@@ -1,0 +1,68 @@
+# The web version of the assistant.
+#
+#   docker compose up -d --build          start (or update) it, then open http://localhost:8080
+#   docker compose logs assistant         shows the sign-in token of the first start
+#   docker compose down                   stop it; the data stays in the volume
+#
+# API keys and settings come from .env (copy .env.example). README.md explains access from a phone and https.
+
+name: radheya
+
+services:
+  assistant:
+    build: .
+    image: radheya:2.2.0
+    restart: unless-stopped
+    init: true
+    ports:
+      # Only this computer can reach it. RADHEYA_BIND=0.0.0.0 in .env opens it to your network.
+      - "${RADHEYA_BIND:-127.0.0.1}:${RADHEYA_PORT:-8080}:8080"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # These win over .env, because inside a container only these values work.
+      RADHEYA_HOST: 0.0.0.0
+      RADHEYA_PORT: "8080"
+      RADHEYA_DATA_DIR: /data
+      RADHEYA_ENABLE_PC_CONTROL: "false"
+      # Ollama or LM Studio running on this computer, outside the container.
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434/v1}
+      LMSTUDIO_BASE_URL: ${LMSTUDIO_BASE_URL:-http://host.docker.internal:1234/v1}
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    volumes:
+      - assistant-data:/data
+    # The program needs nothing but /data, so it gets nothing else.
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    pids_limit: 200
+    stop_grace_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: "3"
+
+  # Optional free AI model without any API key (needs about 8 GB of free memory):
+  #   1. put OLLAMA_BASE_URL=http://ollama:11434/v1 into .env
+  #   2. docker compose --profile local-ai up -d
+  #   3. docker compose exec ollama ollama pull qwen3
+  ollama:
+    image: ollama/ollama
+    profiles: [local-ai]
+    restart: unless-stopped
+    environment:
+      OLLAMA_CONTEXT_LENGTH: "16384"      # the default is too small for the list of tools
+    volumes:
+      - ollama-models:/root/.ollama
+
+volumes:
+  assistant-data:
+  ollama-models:

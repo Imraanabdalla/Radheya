@@ -1,19 +1,22 @@
-# Secrets
+# secrets and personal data
 .env
-config/contacts.json
+.env.*
+!.env.example
+data/
+backup/
+web_token.txt
+*.db
+*.db-shm
+*.db-wal
+*.log
 
 # Python
-__pycache__/
-*.py[cod]
-.venv/
+.venv*/
 venv/
+__pycache__/
+*.pyc
 
-# Runtime output
-logs/*.log
-screenshots/screenshot_*.png
-
-# OS / editor
-.DS_Store
-Thumbs.db
+# left behind by editors
 .vscode/
 .idea/
+.github/modernize/

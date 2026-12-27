@@ -1,0 +1,7 @@
+# Web version: python main.py --serve, and the Docker image. Nothing else is needed for it.
+fastapi>=0.115
+uvicorn>=0.32
+python-dotenv>=1.0.0
+requests>=2.31.0
+pypdf>=4.0.0                 # read PDFs from the web
+tzdata>=2024.1               # the user's time zone inside a container

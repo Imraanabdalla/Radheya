@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#161a22">
+  <title>Radheya</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/static/icon-180.png">
+  <link rel="manifest" href="/static/manifest.webmanifest">
+  <link rel="stylesheet" href="/static/style.css">
+  <script type="module" src="/static/app.js"></script>
+</head>
+<body>
+  <noscript>This page needs JavaScript.</noscript>
+
+  <main id="signin" hidden>
+    <form id="signin-form">
+      <img src="/static/icon.svg" alt="" width="56" height="56">
+      <h1>Sign in</h1>
+      <p>Enter the access token of this assistant. You find it in <code>RADHEYA_AUTH_TOKEN</code> or in the server's log.</p>
+      <input type="text" name="username" value="assistant" autocomplete="username" hidden>
+      <label for="token">Access token</label>
+      <input id="token" type="password" name="password" autocomplete="current-password" required>
+      <p id="signin-error" class="error" role="alert"></p>
+      <button class="primary">Sign in</button>
+    </form>
+  </main>
+
+  <div id="app" hidden>
+    <aside>
+      <div class="brand"><img src="/static/icon.svg" alt="" width="28" height="28"><span id="name"></span></div>
+      <nav id="nav" aria-label="Sections"></nav>
+      <div class="foot">
+        <span id="brain"></span>
+        <span id="version"></span>
+        <button id="sign-out" class="link" hidden>Sign out</button>
+      </div>
+    </aside>
+
+    <section id="chat" class="panel">
+      <header>
+        <h2 id="title"></h2>
+        <span id="status" class="pill" role="status"></span>
+        <button id="speaker" class="icon" title="Read answers aloud on this device"></button>
+        <button id="new-chat" title="Start a new conversation">＋ New chat</button>
+      </header>
+      <div id="log" role="log" aria-live="polite" tabindex="0"></div>
+      <div id="confirm" hidden>
+        <span id="question"></span>
+        <button class="primary" data-say="yes">Yes</button>
+        <button class="danger" data-say="no">No</button>
+      </div>
+      <div id="chips"></div>
+      <form id="composer">
+        <button type="button" id="mic" class="icon" title="Talk" aria-label="Talk">🎤</button>
+        <textarea id="prompt" rows="1" maxlength="20000" aria-label="Message"
+                  placeholder="Type or talk…"></textarea>
+        <button class="primary" id="send">Send</button>
+        <button type="button" id="stop" class="danger" title="Stop speaking and working (Esc)">Stop</button>
+      </form>
+      <label class="switch" id="handsfree-row"><input type="checkbox" id="handsfree"> Hands-free: listen again after every answer</label>
+    </section>
+
+    <section id="panel" class="panel" hidden></section>
+  </div>
+
+  <div id="toast" role="alert" hidden></div>
+</body>
+</html>

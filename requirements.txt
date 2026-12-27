@@ -1,13 +1,29 @@
-streamlit>=1.32.0
-SpeechRecognition>=3.10.0
-pyttsx3>=2.90
-google-generativeai>=0.5.0
+# ---- core ----
+python-dotenv>=1.0.0
 requests>=2.31.0
 psutil>=5.9.0
+PySide6>=6.6                 # desktop window (chat box, tabs, tray)
+
+# ---- voice ----
+SpeechRecognition>=3.10.0
+PyAudio>=0.2.14              # microphone access (Windows wheels available on pip)
+standard-aifc; python_version >= "3.13"     # SpeechRecognition needs these on Python 3.13+
+audioop-lts; python_version >= "3.13"
+pyttsx3>=2.90                # offline voice
+edge-tts>=6.1.10             # natural neural voices (optional, online)
+pygame>=2.5.0                # music player + neural voice playback
+
+# ---- PC control ----
 pyautogui>=0.9.54
-pygame>=2.5.0
-plyer>=2.1.0
+pyperclip>=1.8.2
 Pillow>=10.0.0
-python-dotenv>=1.0.0
+plyer>=2.1.0                 # desktop notifications
+screen-brightness-control>=0.22.0
+send2trash>=1.8.2            # safe delete to Recycle Bin
+pypdf>=4.0.0                 # read PDFs aloud
+pycaw>=20240316; sys_platform == "win32"     # exact volume control on Windows
+comtypes>=1.2.0; sys_platform == "win32"
 pywin32>=306; sys_platform == "win32"
-wmi>=1.5.1; sys_platform == "win32"
+
+# ---- optional: offline speech recognition ----
+# faster-whisper>=1.0.0      # then set STT_ENGINE=whisper_local in .env

@@ -1,32 +1,175 @@
-# main.py
+"""
+Radheya: control your PC by voice, with any AI model
+================================================
 
-import streamlit as st
-from utils.logger import logger
-from core.assistant import Assistant
-from ui.styles import apply_styles
-from ui.components import setup_ui
-from config.settings import Config
+    python main.py            desktop app (chat box + voice)
+    python main.py --cli      terminal mode (type commands; add --voice to hear replies)
+    python main.py --serve    web version for the browser or phone (this is what Docker runs)
+    python main.py --check    diagnose settings, microphone, voices and AI providers
+"""
+
+from __future__ import annotations
+
+import argparse
+import multiprocessing
+import os
+import sys
+import threading
+
+os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "hide")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 
-def main():
-    st.title("Adaptive Voice-Controlled PC Assistant")
+def run_gui() -> int:
+    try:
+        from PySide6.QtWidgets import QApplication
+    except ImportError as e:
+        print(f"The desktop window can't start ({e}). Run:  pip install -r requirements.txt\n(or use  python main.py --cli)")
+        return 1
+    from config.settings import APP_NAME, DATA_DIR, IS_WINDOWS
+    from utils.logger import get_logger
 
-    # Apply styles
-    apply_styles()
+    log = get_logger("main")
+    sys.excepthook = lambda *error: log.critical("Unexpected error", exc_info=error)      # keep running, but leave a trace
+    if IS_WINDOWS:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("radheya.assistant")  # own taskbar icon, not Python's
 
-    # Setup UI components
-    setup_ui(Config.FUNCTIONALITIES)
+    from core.assistant import Assistant
+    from ui.main_window import MainWindow
+    from ui.widgets import SingleInstance, app_icon
 
-    # Initialize assistant
+    app = QApplication(sys.argv)
+    app.setApplicationName(APP_NAME)
+    app.setWindowIcon(app_icon())
+    instance = SingleInstance(str(DATA_DIR))
+    if not instance.is_first():
+        print("The assistant is already running; its window is now in front.")
+        return 0
     assistant = Assistant()
+    win = MainWindow(assistant)
+    instance.activated.connect(win.show_in_front)
+    win.show()
+    assistant.start()                       # from now on reminders fire, so the window has to be there
+    try:
+        return app.exec()
+    finally:
+        assistant.shutdown()
 
-    # Start Listening Button
-    if st.button("Start Listening"):
-        running = True
-        while running:
-            command = assistant.audio.get_audio()
-            running = assistant.execute_command(command)
+
+def run_cli(voice: bool) -> int:
+    from core.assistant import Assistant
+    from services.reminders import desktop_notify
+
+    def printer(kind, data):
+        if kind == "user" and data.get("source") == "voice":
+            print(f"🎤 {data['text']}")
+        elif kind == "assistant":
+            model = f"  [{data.get('model')}]" if data.get("model") else ""
+            print(f"\n🤖 {data.get('text', '')}{model}\n")
+            if data.get("image"):
+                print(f"   (image: {data['image']})")
+        elif kind in ("status", "error"):
+            print(f"   · {data.get('text', '')}")
+        elif kind == "tool":
+            print(f"   ⚙ {data.get('name')} {data.get('args') or ''}")
+        elif kind == "reminder":
+            print(f"\n🔔 {data.get('text')}\n> ", end="", flush=True)
+            desktop_notify("Reminder", data.get("text", ""))
+
+    a = Assistant(on_event=printer, enable_audio=voice)
+    print(f"{a.setting('assistant_name')} ready — brain: {a.llm.describe_active()}")
+    print("Type a command ('listen' to speak, 'exit' to quit; Ctrl+C stops a running answer).\n")
+    a.start()
+    try:
+        while True:
+            try:
+                text = input("> ").strip()
+            except (EOFError, KeyboardInterrupt):
+                break
+            if text.lower() in ("exit", "quit", "bye"):
+                break
+            if text.lower() == "listen":
+                a.push_to_talk()
+                continue
+            turn = threading.Thread(target=a.handle, args=(text,), daemon=True)
+            turn.start()
+            while turn.is_alive():
+                try:
+                    turn.join(0.2)
+                except KeyboardInterrupt:
+                    a.stop_speaking()
+    finally:
+        a.shutdown()
+    print("Goodbye!")
+    return 0
+
+
+def run_check() -> int:
+    from config.settings import APP_VERSION, CONFIG_WARNINGS, DB_PATH, EMAIL_ADDRESS, EMAIL_APP_PASSWORD, ENV_FILE
+    from core.memory import Memory
+    from llm import LLMManager
+
+    print(f"Version {APP_VERSION}, Python {sys.version.split()[0]}\nData: {DB_PATH}")
+    print("\n== Settings (.env) ==")
+    print("✓ found" if ENV_FILE.exists() else "✗ no .env file; copy .env.example to .env")
+    print("\n".join(f"✗ {w}" for w in CONFIG_WARNINGS) or "✓ no mistakes found")
+    print("✓ e-mail is set up" if EMAIL_ADDRESS and EMAIL_APP_PASSWORD else "· e-mail is not set up (optional)")
+
+    print("\n== Microphone ==")
+    from services.voice_input import Listener
+    ok, why = Listener.available()
+    print(("✓ " if ok else "✗ ") + why)
+    print("\n== Text-to-speech voices ==")
+    from services.speech_output import list_system_voices
+    print("\n".join(f"  - {v}" for v in list_system_voices()) or "  ✗ pyttsx3 found no voices")
+
+    print("\n== AI providers ==")
+    mgr = LLMManager(Memory())
+    for s in mgr.status():
+        key = "local" if s["has_key"] is None else "key ✓" if s["has_key"] else "no key"
+        print(f"  {'✓' if s['available'] else '·'} {s['label']:<38} {s['model']:<28} {key}")
+    print(f"\nActive: {mgr.describe_active()}")
+    if not mgr.has_any():
+        print("✗ No AI model is set up. Add an API key to .env, or install Ollama for a free local model.")
+        return 1
+    try:
+        r = mgr.ask("Reply with exactly: OK")
+        print(f"✓ Test question → {r.text!r} ({r.provider}/{r.model})")
+        return 0
+    except Exception as e:  # noqa: BLE001
+        print(f"✗ Test question failed: {e}")
+        return 1
+
+
+def main() -> int:
+    for stream in (sys.stdout, sys.stderr):         # an old console code page must not crash on "₹" or "नमस्ते"
+        if stream is not None and hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    parser = argparse.ArgumentParser(description="Radheya: control your PC by voice, with any AI model")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--cli", action="store_true", help="terminal mode")
+    mode.add_argument("--serve", action="store_true", help="web version: use the assistant in a browser")
+    mode.add_argument("--check", action="store_true", help="run diagnostics")
+    parser.add_argument("--voice", action="store_true", help="speak replies in terminal mode")
+    parser.add_argument("--host", help="address for --serve (default 127.0.0.1 = this PC only)")
+    parser.add_argument("--port", type=int, help="port for --serve (default 8080)")
+    parser.add_argument("--pc-control", action="store_true", help="let the web version control this PC")
+    args = parser.parse_args()
+    if args.check:
+        return run_check()
+    if args.cli:
+        return run_cli(args.voice)
+    if args.serve:
+        try:
+            from server.app import serve
+        except ImportError as e:
+            print(f"The web version needs extra packages ({e}). Run:  pip install -r requirements-server.txt")
+            return 1
+        return serve(host=args.host, port=args.port, pc_control=args.pc_control or None)
+    return run_gui()
 
 
 if __name__ == "__main__":
-    main()
+    multiprocessing.freeze_support()   # needed for the speech worker process on Windows
+    sys.exit(main())

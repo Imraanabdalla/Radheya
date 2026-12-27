@@ -1,0 +1,237 @@
+"""Understanding language and storing things: times, commands, short answers, maths, the database."""
+
+import unittest
+from datetime import datetime
+
+import helpers  # noqa: F401  (must come first)
+from core import router
+from core.memory import ERROR_SOURCE, Memory
+from core.timeparse import describe_recurrence, duration_text, next_occurrence, parse_duration, parse_when, strip_time_phrases
+from core.tools import registry
+from services import info
+from utils.keys import parse_keys
+from utils.text import clean_for_speech, is_stop_command, md_to_html, strip_wake_word, yes_or_no
+from utils.units import convert
+
+
+class TimeParseTests(unittest.TestCase):
+    now = datetime(2026, 12, 10, 10, 0)   # a Thursday
+
+    def check(self, text, expected, rec=""):
+        due, r = parse_when(text, self.now)
+        self.assertEqual(due, expected, text)
+        self.assertEqual(r, rec, text)
+
+    def test_relative(self):
+        self.check("in 10 minutes", datetime(2026, 12, 10, 10, 10))
+        self.check("in half an hour", datetime(2026, 12, 10, 10, 30))
+        self.check("after 2 hrs 15 min", datetime(2026, 12, 10, 12, 15))
+        self.check("in an hour and a half", datetime(2026, 12, 10, 11, 30))
+
+    def test_clock_and_days(self):
+        self.check("at 5 pm", datetime(2026, 12, 10, 17, 0))
+        self.check("at 9 am", datetime(2026, 12, 11, 9, 0))          # already past → tomorrow
+        self.check("tomorrow at 9", datetime(2026, 12, 11, 9, 0))
+        self.check("on friday at 10am", datetime(2026, 12, 11, 10, 0))
+        self.check("at 7 in the evening", datetime(2026, 12, 10, 19, 0))
+        self.check("2027-01-05 14:30", datetime(2027, 1, 5, 14, 30))
+        self.check("on 25 december at 8 am", datetime(2026, 12, 25, 8, 0))
+
+    def test_recurring(self):
+        self.check("every day at 8 am", datetime(2026, 12, 11, 8, 0), "daily")
+        self.check("every 30 minutes", datetime(2026, 12, 10, 10, 30), "every:1800")
+        self.check("every monday at 9 am", datetime(2026, 12, 14, 9, 0), "weekly")
+
+    def test_not_a_time(self):
+        for text in ("hello", "call 5 people", "", "buy 2 kg rice"):
+            self.assertIsNone(parse_when(text, self.now)[0], text)
+
+    def test_strip(self):
+        self.assertEqual(strip_time_phrases("call mom in 10 minutes"), "call mom")
+        self.assertEqual(strip_time_phrases("submit the report tomorrow at 5 pm"), "submit the report")
+
+    def test_durations(self):
+        for text, secs in {"5 minutes": 300, "1h30m": 5400, "an hour and a half": 5400, "90 sec": 90, "2 hours 5 min": 7500}.items():
+            self.assertEqual(parse_duration(text), secs, text)
+        self.assertEqual(duration_text(5400), "1 hour 30 minutes")
+
+    def test_repeating(self):
+        due = datetime(2026, 12, 31, 9, 0)
+        self.assertEqual(next_occurrence(due, "daily", datetime(2027, 1, 5, 10, 0)), datetime(2027, 1, 6, 9, 0))
+        february = next_occurrence(datetime(2027, 1, 31, 9, 0), "monthly:31", datetime(2027, 1, 31, 9, 0))
+        self.assertEqual(february, datetime(2027, 2, 28, 9, 0))
+        self.assertEqual(next_occurrence(february, "monthly:31", february), datetime(2027, 3, 31, 9, 0))   # back to the 31st
+        self.assertEqual(next_occurrence(datetime(2027, 1, 1, 9, 0), "weekdays", datetime(2027, 1, 1, 9, 0)), datetime(2027, 1, 4, 9, 0))
+        self.assertEqual(describe_recurrence("every:7200"), "every 2 hours")
+
+
+class RouterTests(unittest.TestCase):
+    cases = {
+        "open notepad": "open_app", "close chrome": "close_app", "volume up": "volume",
+        "take a screenshot": "take_screenshot", "remind me to call mom in 10 minutes": "set_reminder",
+        "set a timer for 5 minutes": "set_timer", "weather in pune": "weather", "news about cricket": "news",
+        "what is 15% of 2400": "calculate", "switch to claude": "switch_model", "ask gemini what is AI": "ask_model",
+        "compare models: hi": "compare_models", "check my email": "check_email", "play music": "play_music",
+        "lock the computer": "power", "add milk to my to-do list": "add_todo", "what time is it": "current_datetime",
+        "new chat": "new_conversation", "speak faster": "adjust_speech", "10 lbs to kgs": "convert_units",
+        "100 usd to inr": "convert_currency", "show desktop": "press_keys", "press ctrl shift t": "press_keys",
+        "what's the battery": "battery_status", "find my resume pdf": "find_files", "cancel the timer": "cancel_reminder",
+        "remember to buy milk": "add_todo", "force close chrome": "close_app", "open resume.pdf": "open_app",
+    }
+
+    def test_routes(self):
+        for text, tool in self.cases.items():
+            r = router.match(text)
+            self.assertIsNotNone(r, text)
+            self.assertEqual(r.tool, tool, text)
+            t = registry.tools[r.tool]
+            self.assertTrue(registry.clean_args(t, r.args) is not None, text)      # the tool accepts these arguments
+            self.assertLessEqual(set(r.args), set(t.parameters["properties"]), text)
+
+    def test_ai_needed(self):
+        for text in ("tell me a joke", "open notepad and type hello", "explain quantum computing"):
+            self.assertIsNone(router.match(text), text)
+
+    def test_not_a_command(self):
+        """Sentences that used to trigger the wrong action."""
+        for text in ("forget it", "forget about it", "forget that", "close this", "open it", "call me later", "call me back at 5",
+                     "type of diabetes", "type 2 diabetes symptoms", "press release for my startup", "finish my homework",
+                     "complete my essay on the french revolution", "start writing an essay about dogs", "go to the gym tomorrow",
+                     "switch to the openai website", "use a different approach", "continue", "next", "go back", "volume of a sphere",
+                     "how does a timer work", "9876543210", "12/05/2026", "50 ways to leave", "find a good restaurant"):
+            self.assertIsNone(router.match(text), f"{text!r} → {router.match(text)}")
+
+    def test_arguments(self):
+        def args(text, playing=False):
+            return router.match(text, playing).args
+        self.assertEqual(args("increase volume to 70"), {"action": "set", "value": 70})
+        self.assertEqual(args("turn the volume down by 20"), {"action": "down", "value": 20})
+        self.assertEqual(args("shut down in 10 minutes"), {"action": "shutdown", "delay_seconds": 600})
+        self.assertEqual(args("start a 30 second timer for eggs"), {"duration": "30 second", "label": "eggs"})
+        self.assertEqual(args("go to google"), {"name": "google"})
+        self.assertEqual(args("kill chrome"), {"name": "chrome", "force": True})
+        self.assertEqual(args("next", playing=True), {"action": "next"})           # only while a song is loaded
+
+
+class TextTests(unittest.TestCase):
+    def test_stop_words(self):
+        for t in ("stop", "Stop speaking.", "please stop", "shut up", "stop reading", "radheya stop", "bas karo"):
+            self.assertTrue(is_stop_command(t, "radheya"), t)
+        for t in ("stop the music and play jazz", "open stopwatch"):
+            self.assertFalse(is_stop_command(t, "radheya"), t)
+
+    def test_wake_word(self):
+        self.assertEqual(strip_wake_word("Hey Radheya, open chrome", "radheya"), (True, "open chrome"))
+        self.assertEqual(strip_wake_word("open chrome, radheya", "radheya"), (True, "open chrome"))
+        self.assertFalse(strip_wake_word("open chrome", "radheya")[0])
+        self.assertFalse(strip_wake_word("what does karnaradheya mean", "radheya")[0])
+
+    def test_misheard_wake_word(self):
+        for heard in ("Radhya, open chrome", "hey radheyaa open chrome", "Radhe ya open chrome", "राधेय open chrome", "open chrome radhya"):
+            self.assertEqual(strip_wake_word(heard, "Radheya"), (True, "open chrome"), heard)
+        for other in ("radhe radhe", "radhika open chrome", "call radha", "radhyana open chrome"):
+            self.assertFalse(strip_wake_word(other, "radheya")[0], other)
+        self.assertTrue(is_stop_command("radhya stop", "radheya"))
+        self.assertFalse(strip_wake_word("radhya open chrome", "jarvis")[0])        # only for this name
+
+    def test_yes_or_no(self):
+        for t in ("yes", "Yes please.", "ok", "sure, go ahead", "do it", "haan bhej do", "हाँ", "हां जी"):
+            self.assertIs(yes_or_no(t), True, t)
+        for t in ("no", "no, don't send it", "okay, never mind", "don't do it", "cancel", "नहीं", "जी नहीं"):
+            self.assertIs(yes_or_no(t), False, t)
+        for t in ("send it to Rahul instead", "yes but change the subject", "ok what time is it", ""):
+            self.assertIsNone(yes_or_no(t), t)          # must never count as a yes
+
+    def test_speech_cleanup(self):
+        out = clean_for_speech("**Hello** see https://x.com\n```print(1)```", 500)
+        self.assertNotIn("**", out)
+        self.assertNotIn("https", out)
+        self.assertIn("5 * 3", clean_for_speech("5 * 3 = 15"))
+        self.assertIn("my_file_name", clean_for_speech("my_file_name.txt"))
+
+    def test_html_is_escaped(self):
+        self.assertNotIn("<img", md_to_html('<img src=x onerror="alert(1)"> **bold**'))
+        self.assertIn("<b>bold</b>", md_to_html("**bold**").replace("strong>", "b>"))
+
+
+class KeysUnitsMathsTests(unittest.TestCase):
+    def test_keys(self):
+        self.assertEqual(parse_keys("control shift t"), (["ctrl", "shift", "t"], 1))
+        self.assertEqual(parse_keys("tab 3 times"), (["tab"], 3))
+        self.assertEqual(parse_keys("ctrl + plus"), (["ctrl", "+"], 1))
+        self.assertIsNone(parse_keys("release for my startup"))
+
+    def test_units(self):
+        self.assertAlmostEqual(convert(10, "lbs", "kgs"), 4.5359, 3)
+        self.assertAlmostEqual(convert(100, "fahrenheit", "celsius"), 37.778, 3)
+        self.assertAlmostEqual(convert(5, "km", "miles"), 3.1069, 3)
+        self.assertIsNone(convert(1, "kg", "miles"))
+
+    def test_calculator(self):
+        for text, answer in {
+            "15% of 2,400": "360", "20% off 500": "400", "200 + 10%": "220", "5x3": "15", "2 to the power 10": "1,024",
+            "square root of 144": "12", "factorial of 5": "120", "1,00,000 / 4": "25,000", "0.1+0.2": "0.3", "log(8,2)": "3",
+        }.items():
+            self.assertTrue(info.calculate(text).endswith(f"= {answer}"), info.calculate(text))
+
+    def test_calculator_limits(self):
+        """These used to freeze the app or crash."""
+        for text in ("9**9**9", "factorial(5000000)", "99999**99999", "(-8)**0.5", "10/0", "__import__('os')", "(" * 250, "1e308*10"):
+            self.assertNotIn("= ", info.calculate(text).replace(text, ""), text)
+
+
+class MemoryTests(unittest.TestCase):
+    def setUp(self):
+        self.m = Memory(":memory:")
+
+    def test_conversation_context(self):
+        self.m.add_message("user", "hello")
+        self.m.add_message("assistant", "hi!")
+        self.assertEqual([x["role"] for x in self.m.recent_messages()], ["user", "assistant"])
+        old = self.m.conversation_id
+        self.m.new_conversation()
+        self.assertNotEqual(old, self.m.conversation_id)
+        self.assertEqual(self.m.recent_messages(), [])
+
+    def test_failed_turns_are_not_context(self):
+        for role, text, source in (("user", "weather?", "text"), ("assistant", "I couldn't reach the AI model: quota", ""),
+                                   ("user", "again", "text"), ("assistant", "No internet", ERROR_SOURCE),
+                                   ("user", "hi", "text"), ("assistant", "Hello!", "groq/x")):
+            self.m.add_message(role, text, source)
+        self.assertEqual([x["content"] for x in self.m.context_messages()], ["hi", "Hello!"])
+
+    def test_contacts(self):
+        self.m.upsert_contact("Ritesh Kumar", "r@example.com")
+        self.assertEqual(self.m.find_contact("ritesh")["email"], "r@example.com")
+        self.assertIsNone(self.m.find_contact("zzz"))
+        self.m.upsert_contact("Ritesh Patil", "p@example.com")
+        self.assertIsNone(self.m.find_contact("ritesh"))                # two people: never pick one silently
+        self.assertEqual(len(self.m.match_contacts("ritesh")), 2)
+        self.assertEqual(self.m.find_contact("Ritesh Patil")["email"], "p@example.com")
+
+    def test_settings(self):
+        self.m.set_setting("tts_rate", 200)
+        self.m.set_setting("voice_enabled", False)
+        self.assertEqual(self.m.get_setting("tts_rate"), 200)
+        self.assertIs(self.m.get_setting("voice_enabled"), False)
+        self.m.set_setting("theme", "pink")                             # damaged values can't break the app
+        self.m.set_setting("tts_rate", "99999")
+        self.assertEqual((self.m.get_setting("theme"), self.m.get_setting("tts_rate")), ("dark", 320))
+
+    def test_memories(self):
+        self.m.remember("User likes tea")
+        self.m.remember("user likes tea")   # duplicate ignored
+        self.assertEqual(len(self.m.list_memories()), 1)
+        for vague in ("it", "that", "e", "about it", "%", "_"):
+            self.assertEqual(self.m.forget(vague), 0, vague)            # "forget it" used to delete everything with "it"
+        self.assertEqual(self.m.forget("tea"), 1)
+
+    def test_todos(self):
+        self.m.add_todo("Read it all")
+        self.m.add_todo("Pay electricity bill")
+        self.assertIsNone(self.m.complete_todo("it is"))
+        self.assertEqual(self.m.complete_todo("the electric bill")["task"], "Pay electricity bill")
+
+
+if __name__ == "__main__":
+    unittest.main()
