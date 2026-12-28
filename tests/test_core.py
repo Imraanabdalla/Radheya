@@ -164,6 +164,16 @@ class KeysUnitsMathsTests(unittest.TestCase):
     def test_units(self):
         self.assertAlmostEqual(convert(10, "lbs", "kgs"), 4.5359, 3)
         self.assertAlmostEqual(convert(100, "fahrenheit", "celsius"), 37.778, 3)
+        # Singular and plural degree expressions convert the same way.
+        for singular, plural in (("degree Celsius", "degrees Celsius"),
+                                 ("degree Fahrenheit", "degrees Fahrenheit"),
+                                 ("degree Kelvin", "degrees Kelvin")):
+            self.assertAlmostEqual(convert(100, singular, "degree Fahrenheit"),
+                                   convert(100, plural, "degrees Fahrenheit"), 6)
+        self.assertAlmostEqual(convert(100, "degree Celsius", "degree Fahrenheit"), 212.0, 6)
+        self.assertAlmostEqual(convert(32, "degree Fahrenheit", "degree Celsius"), 0.0, 6)
+        self.assertAlmostEqual(convert(0, "degree Celsius", "degree Kelvin"), 273.15, 6)
+        self.assertAlmostEqual(convert(273.15, "degree Kelvin", "degrees Celsius"), 0.0, 6)
         self.assertAlmostEqual(convert(5, "km", "miles"), 3.1069, 3)
         self.assertIsNone(convert(1, "kg", "miles"))
 
