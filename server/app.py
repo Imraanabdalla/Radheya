@@ -257,6 +257,8 @@ def create_app(a: Assistant, auth: Auth, hub: EventHub | None = None) -> FastAPI
         m = a.memory
         title = m.query("SELECT title FROM conversations WHERE id = ?", (m.conversation_id,))
         pending = a.pending
+        if pending and pending.conversation_id not in (None, m.conversation_id):
+            pending = None                          # asked in another chat
         return {
             "version": cfg.APP_VERSION, "pc_control": a.desktop, "sign_out": auth.required,
             "name": a.setting("assistant_name"), "user_name": a.setting("user_name"), "brain": a.llm.describe_active(),
