@@ -504,6 +504,14 @@ class MainWindow(QMainWindow):
     # ============================================================== events
     def on_event(self, kind: str, d: dict):
         now = datetime.now().strftime("%H:%M")
+        # An answer that arrives after another chat was opened is stored in its own chat, not shown here.
+        elsewhere = d.get("conversation_id") not in (None, self.a.memory.conversation_id)
+        if kind in ("user", "assistant") and elsewhere:
+            if kind == "assistant":
+                self.refresh_data()
+            return
+        if kind == "confirm" and d.get("active") and elsewhere:
+            return
         if kind == "user":
             self.add_message("user", d["text"], f"{now} · {'🎤 voice' if d.get('source') == 'voice' else '⌨ typed'}")
         elif kind == "assistant":
