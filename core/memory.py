@@ -225,13 +225,23 @@ class Memory:
             return True
         return False
 
-    def add_message(self, role: str, content: str, source: str = "", untrusted: bool = False) -> int:
-        cid = self.conversation_id
+    def add_message(self, role: str, content: str, source: str = "", untrusted: bool = False,
+                    conversation_id: int | None = None) -> int | None:
+        """
+        Store a message in the current conversation, or in `conversation_id`.
+        Returns None, and stores nothing, if that conversation was deleted.
+        """
+        cid = conversation_id or self.conversation_id
         ts = now_iso()
-        cur = self.execute(
-            "INSERT INTO messages(conversation_id, role, content, source, created_at, untrusted) VALUES(?, ?, ?, ?, ?, ?)",
-            (cid, role, content, source, ts, int(untrusted)),
-        )
+        try:
+            cur = self.execute(
+                "INSERT INTO messages(conversation_id, role, content, source, created_at, untrusted) VALUES(?, ?, ?, ?, ?, ?)",
+                (cid, role, content, source, ts, int(untrusted)),
+            )
+        except sqlite3.IntegrityError:                  # the conversation is gone (foreign key)
+            if conversation_id is None:
+                raise
+            return None
         self.execute("UPDATE conversations SET updated_at = ? WHERE id = ?", (ts, cid))
         if role == "user":
             conv = self.query("SELECT title FROM conversations WHERE id = ?", (cid,))
@@ -249,13 +259,13 @@ class Memory:
         )
         return list(reversed(rows))
 
-    def context(self, limit: int = 12) -> tuple[list[dict], bool]:
+    def context(self, limit: int = 12, conversation_id: int | None = None) -> tuple[list[dict], bool]:
         """
         What the AI gets to see: like recent_messages, without failed turns ("no internet" ...).
         Also returns whether any of it may contain text written by strangers.
         """
         messages: list[dict] = []
-        for m in self.recent_messages(limit * 2):
+        for m in self.recent_messages(limit * 2, conversation_id):
             failed = m["role"] == "assistant" and (
                 m["source"] == ERROR_SOURCE or m["content"].startswith("I couldn't reach the AI model"))
             if failed:                                  # drop the question as well, or the AI answers it later
