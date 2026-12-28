@@ -88,6 +88,20 @@ class RouterTests(unittest.TestCase):
             self.assertTrue(registry.clean_args(t, r.args) is not None, text)      # the tool accepts these arguments
             self.assertLessEqual(set(r.args), set(t.parameters["properties"]), text)
 
+    def test_factorial_commands(self):
+        for text, answer in (("5 factorial", "120"), ("what is 5 factorial", "120"),
+                             ("calculate 0 factorial", "1"), ("How much is 6 factorial?", "720"),
+                             ("5.0 factorial", "120"), ("factorial of 5", "120")):
+            with self.subTest(text=text):
+                route = router.match(text)
+                self.assertIsNotNone(route)
+                self.assertEqual(route.tool, "calculate")
+                self.assertFalse(route.llm_preferred)
+                self.assertTrue(info.calculate(**route.args).endswith(f"= {answer}"))
+
+        for text in ("5 factorial examples", "explain 5 factorial", "5 factorials"):
+            self.assertIsNone(router.match(text), text)
+
     def test_ai_needed(self):
         for text in ("tell me a joke", "open notepad and type hello", "explain quantum computing"):
             self.assertIsNone(router.match(text), text)

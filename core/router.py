@@ -362,7 +362,8 @@ def match(text: str, music_playing: bool = False) -> Route | None:
         if source in CURRENCIES and target in CURRENCIES:
             return Route("convert_currency", {"amount": amount, "from_currency": source, "to_currency": target})
     maths = r"plus|minus|times|divided by|multiplied by|percent of|% of|squared|cubed|square root|to the power|raised to"
-    m = re.fullmatch(rf"(?:(?:what(?:'s| is)|calculate|compute|how much is) )?(?:[\d\s.,+\-*/x×÷()^%]+|.*\d.*(?:{maths}).*|.*(?:square root|factorial) of \d.*)", t)
+    m = re.fullmatch(rf"(?:(?:what(?:'s| is)|calculate|compute|how much is) )?"
+                     rf"(?:[\d\s.,+\-*/x×÷()^%]+|.*\d.*(?:{maths}).*|.*(?:square root|factorial) of \d.*|\d+(?:\.\d+)?\s+factorial)", t)
     is_date_or_phone = re.search(r"\d+[-/]\d+[-/]\d+", t) or re.fullmatch(r"\+?[\d\s-]{8,}", t)
     words = re.sub(r"plus|minus|times|divided|by|multiplied|percent|of|squared|cubed|square|root|what|is|calculate|compute|how|much|sqrt|the|to|power|raised|factorial", "", t)
     if m and re.search(r"\d", t) and re.search(rf"[+\-*/x×÷^%]|{maths}|factorial", t) and not re.search(r"[a-z]{2,}", words) and not is_date_or_phone:
