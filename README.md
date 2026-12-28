@@ -200,9 +200,21 @@ data/                   created at runtime: assistant.db, logs, screenshots
 - **Weather and news** come from free services by default. [Open-Meteo](https://open-meteo.com/en/terms) is free for non-commercial use only; for a commercial product set `OPENWEATHER_API_KEY`.
 - Logs: `data/logs/assistant.log`.
 
-## 🤝 Contributing
+## 🤝 Contributors Welcome!
 
-Bug reports, ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Radheya is actively welcoming open-source contributors,
+from beginners to experienced engineers.
+
+Interested in Python, AI agents, local LLMs, desktop
+automation, or voice technology? Come build with us!
+
+- 🌱 [Good First Issues](https://github.com/Owskar/Radheya/labels/good%20first%20issue)
+- 🛠️ [Help Wanted](https://github.com/Owskar/Radheya/labels/help%20wanted)
+- 💬 [Community Discussions](https://github.com/Owskar/Radheya/discussions)
+- 📖 [Contribution Guidelines](CONTRIBUTING.md)
+
+Ideas, bug reports, documentation improvements,
+and pull requests are always welcome.
 
 ## 📄 License
 
