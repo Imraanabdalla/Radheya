@@ -54,7 +54,7 @@ class Turn:
     outputs: list[ToolResult] = field(default_factory=list)
     prefer: tuple[str, str] | None = None                    # (provider, model) that answered the last step
     rounds: int = 0
-    untrusted: bool = False                                  # it has read text written by strangers
+    untrusted: bool = False                                  # the AI can see text written by strangers
     ai_failed: bool = False                                  # the AI didn't answer, the app finishes on its own
 
 
@@ -77,6 +77,7 @@ class Reply:
     model: str = ""                  # shown under the message
     full: bool = False               # read all of it aloud, however long
     message_id: int | None = None    # its number in the history, once stored
+    untrusted: bool = False          # it may repeat text written by strangers
 
 
 class Assistant:
@@ -273,18 +274,19 @@ class Assistant:
         return reply.text
 
     def _answer(self, text: str, source: str) -> Reply:
-        history = self.memory.context_messages(int(self.setting("history_turns")))
+        history, untrusted = self.memory.context(int(self.setting("history_turns")))
         self.memory.add_message("user", text, source)
         try:
-            reply = self._process(text, history)
+            reply = self._process(text, history, untrusted)
         except Exception as e:  # noqa: BLE001
             log.exception("Turn failed")
             reply = Reply(f"Sorry, something went wrong: {e}", source=ERROR_SOURCE)
-        reply.message_id = self.memory.add_message("assistant", reply.text, reply.source)
+        reply.message_id = self.memory.add_message("assistant", reply.text, reply.source, reply.untrusted)
         return reply
 
     # ------------------------------------------------------------ processing
-    def _process(self, text: str, history: list[dict]) -> Reply:
+    def _process(self, text: str, history: list[dict], untrusted: bool = False) -> Reply:
+        """untrusted: the history may contain text written by strangers, so the AI's actions need a yes."""
         waiting, self.pending = self.pending, None
         if waiting:
             self.emit("confirm", active=False)
@@ -304,7 +306,7 @@ class Assistant:
         if have_llm:
             hidden = set() if self.desktop else registry.desktop_only()
             return self._run(Turn(
-                text, schemas=registry.schemas(hidden), catalog=registry.compact_catalog(hidden),
+                text, untrusted=untrusted, schemas=registry.schemas(hidden), catalog=registry.compact_catalog(hidden),
                 messages=[{"role": "system", "content": self.system_prompt()}, *history, {"role": "user", "content": text}]))
         if not self.desktop and self._route(text, any_tool=True):
             return Reply("That only works in the desktop app: this version runs on a server and can't reach your computer.")
@@ -360,6 +362,11 @@ class Assistant:
 
     # ----------------------------------------------------------------- a turn
     def _run(self, turn: Turn, confirmed: Pending | None = None) -> Reply:
+        reply = self._steps(turn, confirmed)
+        reply.untrusted = reply.untrusted or turn.untrusted
+        return reply
+
+    def _steps(self, turn: Turn, confirmed: Pending | None) -> Reply:
         """Run the waiting actions; then, unless it's an offline command, ask the AI for the next step."""
         while True:
             while turn.calls:
@@ -415,12 +422,15 @@ class Assistant:
         return turn.untrusted and t.acts
 
     def _ask(self, turn: Turn, call: ToolCall, args: dict) -> Reply:
-        what = registry.get(call.name).describe_call(args)
+        t = registry.get(call.name)
+        what = t.describe_call(args)
         first, _, detail = what.partition("\n")
         first = first.rstrip(":").strip()
         done = "".join(f"{r.text}\n\n" for r in turn.outputs) if not turn.messages else ""
         question = f"Should I {first}{'.' if '?' in first else '?'}"
-        text = f"{done}{question}" + (f"\n\n{detail.strip()}" if detail.strip() else "") + \
+        why = "" if t.needs_confirmation(args) else \
+            "\n\n*(I'm asking because this chat contains text from outside, such as a web page or an e-mail. A new chat ends these questions.)*"
+        text = f"{done}{question}" + (f"\n\n{detail.strip()}" if detail.strip() else "") + why + \
             "\n\nSay **yes** to confirm or **no** to cancel."
         self._set_pending(Pending(turn, call, args, question, time.time() + CONFIRM_SECONDS))
         # "Say yes or no" is not spoken: the microphone would hear its own "yes".
@@ -436,7 +446,7 @@ class Assistant:
     def _execute(self, turn: Turn, call: ToolCall, args: dict) -> ToolResult:
         self.emit("tool", name=call.name, args={k: v for k, v in args.items() if not k.startswith("_")})
         result = registry.run(call.name, args, self)
-        if registry.get(call.name).untrusted and result.ok:
+        if (registry.get(call.name).untrusted or result.untrusted) and result.ok:
             turn.untrusted = True
         return result
 

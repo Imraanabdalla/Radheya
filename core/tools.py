@@ -10,7 +10,8 @@ Flags that keep the user in control:
   acts       changes something outside the assistant (opens, types, sends, deletes ...)
   untrusted  returns text written by strangers (web pages, e-mails, the screen). After such a
              tool, everything marked "acts" is confirmed first, so that a sentence hidden in an
-             e-mail cannot make the assistant do things.
+             e-mail cannot make the assistant do things. That lasts as long as the AI can still
+             see the text or a reply based on it, so also in the messages after it.
   desktop    needs the user's own PC; hidden in the web version
 """
 
@@ -40,6 +41,7 @@ class ToolResult:
     data: Any = None
     ok: bool = True
     final: bool = False           # show exactly this; the AI must not rephrase it
+    untrusted: bool = False       # this result contains text written by strangers (when only some results of a tool do)
 
 
 @dataclass

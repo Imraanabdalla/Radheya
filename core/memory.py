@@ -29,7 +29,8 @@ CREATE TABLE IF NOT EXISTS messages (
     role TEXT NOT NULL,                 -- user | assistant | tool
     content TEXT NOT NULL,
     source TEXT DEFAULT '',             -- voice | text | provider/model that answered
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    untrusted INTEGER DEFAULT 0         -- 1 = may contain text written by strangers (web page, e-mail ...)
 );
 CREATE INDEX IF NOT EXISTS idx_messages_conv ON messages(conversation_id, id);
 CREATE TABLE IF NOT EXISTS memories (
@@ -149,6 +150,8 @@ class Memory:
                 self._conn.execute("PRAGMA journal_mode = WAL")
                 self._conn.execute("PRAGMA synchronous = NORMAL")
             self._conn.executescript(SCHEMA)
+            if "untrusted" not in {row["name"] for row in self._conn.execute("PRAGMA table_info(messages)")}:      # made by 2.2.0 or older
+                self._conn.execute("ALTER TABLE messages ADD COLUMN untrusted INTEGER DEFAULT 0")
             self._conn.commit()
         self._conversation_id: int | None = None
 
@@ -222,12 +225,12 @@ class Memory:
             return True
         return False
 
-    def add_message(self, role: str, content: str, source: str = "") -> int:
+    def add_message(self, role: str, content: str, source: str = "", untrusted: bool = False) -> int:
         cid = self.conversation_id
         ts = now_iso()
         cur = self.execute(
-            "INSERT INTO messages(conversation_id, role, content, source, created_at) VALUES(?, ?, ?, ?, ?)",
-            (cid, role, content, source, ts),
+            "INSERT INTO messages(conversation_id, role, content, source, created_at, untrusted) VALUES(?, ?, ?, ?, ?, ?)",
+            (cid, role, content, source, ts, int(untrusted)),
         )
         self.execute("UPDATE conversations SET updated_at = ? WHERE id = ?", (ts, cid))
         if role == "user":
@@ -240,14 +243,17 @@ class Memory:
     def recent_messages(self, limit: int = 12, conversation_id: int | None = None) -> list[dict]:
         cid = conversation_id or self.conversation_id
         rows = self.query(
-            "SELECT id, role, content, source, created_at FROM messages WHERE conversation_id = ? "
+            "SELECT id, role, content, source, created_at, untrusted FROM messages WHERE conversation_id = ? "
             "AND role IN ('user', 'assistant') ORDER BY id DESC LIMIT ?",
             (cid, limit),
         )
         return list(reversed(rows))
 
-    def context_messages(self, limit: int = 12) -> list[dict]:
-        """What the AI gets to see: like recent_messages, without failed turns ("no internet" ...)."""
+    def context(self, limit: int = 12) -> tuple[list[dict], bool]:
+        """
+        What the AI gets to see: like recent_messages, without failed turns ("no internet" ...).
+        Also returns whether any of it may contain text written by strangers.
+        """
         messages: list[dict] = []
         for m in self.recent_messages(limit * 2):
             failed = m["role"] == "assistant" and (
@@ -256,8 +262,12 @@ class Memory:
                 if messages and messages[-1]["role"] == "user":
                     messages.pop()
             elif m["content"]:
-                messages.append({"role": m["role"], "content": m["content"]})
-        return messages[-limit:] if limit else []
+                messages.append(m)
+        messages = messages[-limit:] if limit else []
+        return [{"role": m["role"], "content": m["content"]} for m in messages], any(m["untrusted"] for m in messages)
+
+    def context_messages(self, limit: int = 12) -> list[dict]:
+        return self.context(limit)[0]
 
     def list_conversations(self, limit: int = 50) -> list[dict]:
         return self.query(
@@ -268,7 +278,7 @@ class Memory:
 
     def search_history(self, text: str, limit: int = 10) -> list[dict]:
         return self.query(
-            "SELECT m.role, m.content, m.created_at, c.title FROM messages m JOIN conversations c "
+            "SELECT m.role, m.content, m.created_at, m.untrusted, c.title FROM messages m JOIN conversations c "
             "ON c.id = m.conversation_id WHERE m.content LIKE ? ESCAPE '\\' ORDER BY m.id DESC LIMIT ?",
             (like(text), limit),
         )
