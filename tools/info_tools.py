@@ -30,6 +30,17 @@ def flip_coin(ctx):
     return f"It's {result}!"
 
 
+@tool("roll_dice", "Rolls one or more dice and returns the result.",
+      {"count": P("integer", "How many dice (1-10)")}, category="info")
+def roll_dice(ctx, count: int = 1):
+    if count < 1 or count > 10:
+        return "I can roll between 1 and 10 dice at once."
+    rolls = [random.randint(1, 6) for _ in range(count)]
+    if count == 1:
+        return f"You rolled a {rolls[0]}!"
+    return f"You rolled {', '.join(str(r) for r in rolls)}. Total: {sum(rolls)}."
+
+
 @tool("weather", "Current weather or a forecast for a city (default city if omitted).",
       {"city": P("string", "City name"), "days": P("integer", "0 = now, 1-3 = forecast days")}, category="info")
 def weather(ctx, city: str = "", days: int = 0):
