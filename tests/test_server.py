@@ -2,6 +2,7 @@
 
 import io
 import json
+import os
 import re
 import socket
 import threading
@@ -367,8 +368,20 @@ class DataTests(ServerCase):
         self.assertEqual(self.a.llm.model_for("groq"), "x/y")
         self.assertEqual(self.post("/api/timezone", {"name": "../../etc/passwd"}).status_code, 422)
 
+    def set_tz(self, name):
+        """Changes TZ for one test (None removes it). The old value comes back afterwards."""
+        self.addCleanup(time.tzset)                                         # runs last, when TZ is back
+        env = mock.patch.dict(os.environ)
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop("TZ", None)
+        if name:
+            os.environ["TZ"] = name
+        time.tzset()
+
     @unittest.skipUnless(hasattr(time, "tzset"), "Windows takes the time zone from the system")
     def test_time_zone_of_the_user(self):
+        self.set_tz(None)
         self.serve()
         for name, offset in (("Asia/Calcutta", 330), ("America/New_York", None), ("Asia/Kolkata", 330)):
             self.assertTrue(self.post("/api/timezone", {"name": name}).json()["used"], name)
@@ -376,6 +389,14 @@ class DataTests(ServerCase):
                 self.assertEqual(datetime.now().astimezone().utcoffset(), timedelta(minutes=offset), name)
         self.assertFalse(self.post("/api/timezone", {"name": "Mars/Olympus"}).json()["used"])
         self.assertEqual(self.a.memory.get_setting("time_zone", ""), "Asia/Kolkata")
+
+    @unittest.skipUnless(hasattr(time, "tzset"), "Windows takes the time zone from the system")
+    def test_a_chosen_tz_is_kept(self):
+        self.set_tz("Asia/Kolkata")
+        self.serve()
+        self.assertFalse(self.post("/api/timezone", {"name": "America/New_York"}).json()["used"])
+        self.assertEqual(os.environ["TZ"], "Asia/Kolkata")
+        self.assertEqual(self.a.memory.get_setting("time_zone", ""), "")
 
 
 class PcControlTests(ServerCase):
