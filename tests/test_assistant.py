@@ -1,14 +1,17 @@
 """How the assistant behaves: confirmations, multi-step tasks, stopping, untrusted text, failures."""
 
+import tempfile
 import threading
 import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from helpers import Recorder, call, calls, make_assistant, says
 from core.memory import ERROR_SOURCE
 from core.tools import registry
 from llm import LLMCancelled, LLMError
+from services.apps import is_program, shortcut_may_run
 
 
 class TaskTests(unittest.TestCase):
@@ -80,6 +83,49 @@ class ConfirmationTests(unittest.TestCase):
             a.handle(answer)
             self.assertEqual(self.sent, [], answer)
             self.assertIsNone(a.pending, answer)
+
+    def test_program_files_need_a_yes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            program, document = Path(folder, "setup.exe"), Path(folder, "notes.txt")
+            for p in (program, document):
+                p.write_text("x")
+            for tool, args in (("open_app", {"name": str(program)}), ("open_file", {"path_or_number": str(program)}),
+                               ("add_app_shortcut", {"name": "work", "target": str(program)})):
+                a, _, _ = make_assistant(call(tool, **args), says("Done."))
+                with Recorder(tool) as r:
+                    reply = a.handle("do it")
+                    self.assertIn("Should I", reply, tool)
+                    self.assertIn(str(program), reply, tool)
+                    self.assertEqual(r.calls, [], tool)
+                    a.handle("yes")
+                self.assertEqual(r.calls, [(tool, args)], tool)
+            for tool, args in (("open_app", {"name": "chrome"}), ("open_app", {"name": "example.com"}), ("open_app", {"name": str(document)}),
+                               ("add_app_shortcut", {"name": "work", "target": folder}),
+                               ("add_app_shortcut", {"name": "work", "target": "https://example.com"})):
+                a, _, _ = make_assistant(call(tool, **args), says("Done."))
+                with Recorder(tool) as r:
+                    self.assertEqual(a.handle("do it"), "Done.", args)
+                self.assertEqual(len(r.calls), 1, args)
+
+    def test_program_found_by_its_name(self):
+        """"open setup.exe" searches the user's folders; the question shows the file that was found."""
+        with tempfile.TemporaryDirectory() as folder:
+            program = Path(folder, "radheya-test-setup.exe")
+            program.write_text("x")
+            a, _, _ = make_assistant(call("open_app", name=program.name), says("Done."))
+            with mock.patch("services.apps.files.find_files", return_value=[program]), Recorder("open_app") as r:
+                self.assertIn(str(program), a.handle("open it"))
+                a.handle("yes")
+            self.assertEqual(r.calls, [("open_app", {"name": str(program)})])
+
+    def test_what_counts_as_a_program(self):
+        for path in ("a.exe", "a.EXE", "a.exe.", "a.exe ", "a.pdf.lnk", "a.py", "a.msc"):
+            self.assertTrue(is_program(path), path)
+        for path in ("a.pdf", "a.txt", "a", "exe"):
+            self.assertFalse(is_program(path), path)
+        for target in ("no-such-folder/setup", "ms-settings:display", "file:///C:/a.exe"):
+            self.assertTrue(shortcut_may_run(target), target)
+        self.assertFalse(shortcut_may_run("notes.txt"))
 
     def test_late_yes_does_nothing(self):
         a, _, _ = self.mail_assistant(call("send_email", **self.MAIL), says("Yes to what?"))
