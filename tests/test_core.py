@@ -120,6 +120,12 @@ class RouterTests(unittest.TestCase):
             return router.match(text, playing).args
         self.assertEqual(args("increase volume to 70"), {"action": "set", "value": 70})
         self.assertEqual(args("turn the volume down by 20"), {"action": "down", "value": 20})
+        for text in ("brightness to max", "set brightness to maximum", "brightness full", "full brightness"):
+            with self.subTest(text=text):
+                self.assertEqual(args(text), {"action": "set", "value": 100})
+        self.assertEqual(args("brightness 40"), {"action": "set", "value": 40})
+        self.assertEqual(args("brightness up"), {"action": "up"})
+        self.assertEqual(args("brightness down"), {"action": "down"})
         self.assertEqual(args("shut down in 10 minutes"), {"action": "shutdown", "delay_seconds": 600})
         self.assertEqual(args("start a 30 second timer for eggs"), {"duration": "30 second", "label": "eggs"})
         self.assertEqual(args("go to google"), {"name": "google"})
