@@ -351,6 +351,14 @@ def match(text: str, music_playing: bool = False) -> Route | None:
     # ------------------------------------------------ information
     if re.fullmatch(r"(what('s| is) the )?time( is it)?( now)?|what time is it|tell me the time|(what('s| is) )?(today'?s )?date|what day is (it|today)|today'?s date", t):
         return Route("current_datetime", {})
+    if re.fullmatch(r"(flip|toss)( a)? coin", t):
+        return Route("flip_coin", {})
+    m = re.fullmatch(r"(?:roll|throw) (?:(a|one|two|three|four|five|six|seven|eight|nine|ten|\d+) )?(?:dice|die)", t)
+    if m:
+        numbers = {"a": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+                   "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
+        n = m.group(1) or "a"
+        return Route("roll_dice", {"count": numbers.get(n) or int(n)})
     m = re.fullmatch(r"(?:how(?:'s| is) the |what(?:'s| is) the )?(weather|temperature|forecast)(?: like)?(?: (?:in|at|for) ([a-z .'-]+?))?(?: (today|now|tomorrow|this week))?", t)
     if m:
         days = 3 if (m.group(1) == "forecast" or m.group(3) in ("tomorrow", "this week")) else 0

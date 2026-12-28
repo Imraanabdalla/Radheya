@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import random
 from datetime import datetime
 from urllib.parse import urlsplit
 
@@ -21,6 +22,23 @@ def show(ctx, url: str, label: str, doing: str = "Opening") -> ToolResult:
 def current_datetime(ctx):
     now = datetime.now()
     return f"It's {now.strftime('%I:%M %p').lstrip('0')} on {now.strftime('%A, %d %B %Y')}."
+
+
+@tool("flip_coin", "Flip a coin and return the result.", category="info")
+def flip_coin(ctx):
+    result = random.choice(["heads", "tails"])
+    return f"It's {result}!"
+
+
+@tool("roll_dice", "Rolls one or more dice and returns the result.",
+      {"count": P("integer", "How many dice (1-10)")}, category="info")
+def roll_dice(ctx, count: int = 1):
+    if count < 1 or count > 10:
+        return "I can roll between 1 and 10 dice at once."
+    rolls = [random.randint(1, 6) for _ in range(count)]
+    if count == 1:
+        return f"You rolled a {rolls[0]}!"
+    return f"You rolled {', '.join(str(r) for r in rolls)}. Total: {sum(rolls)}."
 
 
 @tool("weather", "Current weather or a forecast for a city (default city if omitted).",
