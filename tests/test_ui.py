@@ -113,6 +113,28 @@ class ChatTests(WindowCase):
         self.assertNotIn("One", w.chat.toPlainText())
 
 
+    def test_late_answer_is_not_shown_in_another_chat(self):
+        a, w, _ = self.open()
+        started, release = threading.Event(), threading.Event()
+
+        def slow(messages, tools=None, cancel=None, **_):
+            started.set()
+            release.wait(5)
+            return says("Late answer")
+
+        a.llm.chat = slow
+        first = a.memory.conversation_id
+        w.prompt.setText("slow question")
+        QTest.keyClick(w.prompt, Qt.Key_Return)
+        self.wait(started.is_set)
+        w.new_chat()
+        self.wait(lambda: w.conv_title.text() == "New conversation")
+        release.set()
+        self.wait(lambda: not a.is_busy and not w._thinking)
+        self.assertNotIn("Late answer", w.chat.toPlainText())
+        self.assertEqual([m["content"] for m in a.memory.recent_messages(10, first)], ["slow question", "Late answer"])
+
+
 class VoiceControlsTests(WindowCase):
     def test_handsfree_goes_off_without_a_microphone(self):
         a, w, _ = self.open()
