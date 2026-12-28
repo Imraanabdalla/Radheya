@@ -212,6 +212,7 @@ automation, or voice technology? Come build with us!
 - 🛠️ [Help Wanted](https://github.com/Owskar/Radheya/labels/help%20wanted)
 - 💬 [Community Discussions](https://github.com/Owskar/Radheya/discussions)
 - 📖 [Contribution Guidelines](CONTRIBUTING.md)
+- 🗺️ [Development Roadmap](https://github.com/users/Owskar/projects/3)
 
 Ideas, bug reports, documentation improvements,
 and pull requests are always welcome.
