@@ -65,6 +65,32 @@ USER_FOLDERS = {
 _FILE_TYPES = set("pdf doc docx xls xlsx ppt pptx txt md csv rtf odt jpg jpeg png gif bmp svg mp3 wav mp4 mkv avi mov zip rar "
                   "7z exe msi bat ps1 json xml html htm log ini psd blend ipynb".split())
 
+# Opening one of these runs code, so the user is asked first.
+_PROGRAM_TYPES = set(".exe .com .bat .cmd .ps1 .vbs .vbe .js .jse .wsf .wsh .hta .msi .msp .msix .appx .scr .pif .cpl .msc .reg .lnk .url "
+                     ".jar .py .pyw .sh .command .app .appimage .desktop".split())
+
+
+def _expand(path: str) -> Path:
+    return Path(os.path.expandvars(os.path.expanduser(path.strip())))
+
+
+def is_program(path: str) -> bool:
+    """Would opening this file run it? Judged by its type; it need not exist."""
+    p = _expand(path)
+    ending = os.path.splitext(p.name.rstrip(". "))[1].lower()       # Windows ignores dots and spaces at the end
+    return ending in _PROGRAM_TYPES and (ending == ".app" or not p.is_dir())
+
+
+def shortcut_may_run(target: str) -> bool:
+    """Could a shortcut to this start a program? Unclear targets count as yes: Windows also finds setup.exe as "setup"."""
+    target = target.strip()
+    if re.match(r"https?://", target, re.I):
+        return False
+    if is_program(target) or re.match(r"[a-z][a-z0-9+.-]+:", target, re.I):         # "ms-settings:", "file:" ...
+        return True
+    p = _expand(target)
+    return not p.is_dir() and not os.path.splitext(p.name.rstrip(". "))[1]
+
 
 def _norm(name: str) -> str:
     n = name.lower()
@@ -204,15 +230,40 @@ class AppService:
                     return
             subprocess.Popen(["xdg-open", target] if ("/" in target or ":" in target) else [target])
 
+    @staticmethod
+    def _is_web(q: str) -> bool:
+        """An address or domain; "resume.pdf" is a file, not a website."""
+        looks_like_domain = re.fullmatch(r"[\w-]+(\.[\w-]+)*\.([a-z]{2,24})(:\d+)?(/\S*)?", q)
+        return bool(re.match(r"^(https?://|www\.)", q) or (looks_like_domain and not AppService._is_file_name(q)))
+
+    @staticmethod
+    def _is_file_name(q: str) -> bool:
+        return q.rpartition(".")[2] in _FILE_TYPES and "/" not in q
+
+    @staticmethod
+    def _is_file(q: str) -> bool:
+        return AppService._is_file_name(q) or re.match(r"^([a-z]:[\\/]|~|/|\\\\)", q) is not None
+
+    def program_file(self, name: str) -> str | None:
+        """Full path of the program file that open(name) would run; None for installed apps, websites, folders and documents."""
+        raw = name.strip().strip(".").strip()
+        q = raw.lower()
+        if self._is_web(q) or not self._is_file(q):
+            return None
+        path = _expand(raw)
+        if not path.exists():
+            found = [] if re.search(r"[\\/]", raw) else files.find_files(raw, limit=5)
+            if len(found) != 1:
+                return None
+            path = Path(found[0])
+        return str(path.absolute()) if is_program(str(path)) else None
+
     def open(self, name: str) -> str:
         raw = name.strip().strip(".").strip()
         q = raw.lower()
         if not q:
             return "Which app or website should I open?"
-        # URLs / domains ("resume.pdf" is a file, not a website)
-        looks_like_domain = re.fullmatch(r"[\w-]+(\.[\w-]+)*\.([a-z]{2,24})(:\d+)?(/\S*)?", q)
-        is_file_name = q.rpartition(".")[2] in _FILE_TYPES and "/" not in q
-        if re.match(r"^(https?://|www\.)", q) or (looks_like_domain and not is_file_name):
+        if self._is_web(q):
             self.open_url(raw if q.startswith("http") else "https://" + raw)
             return f"Opening {raw}"
         # personal folders
@@ -220,7 +271,7 @@ class AppService:
         folder = USER_FOLDERS.get(short) or USER_FOLDERS.get(short.replace(" folder", ""))
         if folder:
             return self.open_path(str(files.known_folder(folder)))
-        if is_file_name or re.match(r"^([a-z]:[\\/]|~|/|\\\\)", q):
+        if self._is_file(q):
             return self._open_file_named(raw)
         # installed apps
         match = self.index.find(q)

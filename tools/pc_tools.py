@@ -9,9 +9,8 @@ from core.timeparse import duration_text
 from core.tools import P, ToolResult, tool
 from services import files as files_svc
 from services import system as sysvc
+from services.apps import is_program, shortcut_may_run
 from services.media import media_key
-
-_PROGRAMS = {".exe", ".bat", ".cmd", ".com", ".msi", ".msix", ".ps1", ".vbs", ".js", ".jse", ".wsf", ".scr", ".reg", ".hta", ".lnk", ".jar"}
 
 
 def _from_last_list(ctx, path_or_number: str) -> "str | ToolResult":
@@ -33,9 +32,15 @@ def _with_path(ctx, args: dict) -> "dict | ToolResult":
 
 
 # --------------------------------------------------------------------- apps
+def _find_program(ctx, args: dict) -> dict:
+    path = ctx.apps.program_file(args["name"])
+    return {**args, "name": path, "_program": True} if path else args
+
+
 @tool("open_app", "Open any installed application, website (youtube, gmail…), URL or personal folder (downloads…).",
       {"name": P("string", "App, website, URL or folder name, e.g. 'vs code', 'whatsapp', 'gmail', 'downloads'")},
-      ["name"], category="apps", acts=True, summary=lambda a: f"open {a.get('name')}")
+      ["name"], category="apps", acts=True, prepare=_find_program, confirm=lambda a: bool(a.get("_program")),
+      summary=lambda a: f"{'run the program' if a.get('_program') else 'open'} {a.get('name')}")
 def open_app(ctx, name: str):
     return ctx.apps.open(name)
 
@@ -63,7 +68,7 @@ def list_running_apps(ctx):
 
 @tool("add_app_shortcut", "Teach the assistant a custom name for an app, file, folder or command path.",
       {"name": P("string", "The word you'll say"), "target": P("string", "Full path or URL to open")},
-      ["name", "target"], category="apps", acts=True,
+      ["name", "target"], category="apps", acts=True, confirm=lambda a: shortcut_may_run(a["target"]),
       summary=lambda a: f"make 'open {a.get('name')}' open {a.get('target')}")
 def add_app_shortcut(ctx, name: str, target: str):
     ctx.memory.set_app_alias(name, target)
@@ -189,8 +194,8 @@ def recent_files(ctx, folder: str = "Downloads"):
 
 @tool("open_file", "Open a file/folder by path, or by its number from the last file search.",
       {"path_or_number": P("string", "Full path, or 1, 2, 3… from the last list")}, ["path_or_number"], category="files",
-      acts=True, prepare=_with_path, confirm=lambda a: Path(a["path_or_number"]).suffix.lower() in _PROGRAMS,
-      summary=lambda a: f"{'run the program' if Path(a['path_or_number']).suffix.lower() in _PROGRAMS else 'open'} {a['path_or_number']}")
+      acts=True, prepare=_with_path, confirm=lambda a: is_program(a["path_or_number"]),
+      summary=lambda a: f"{'run the program' if is_program(a['path_or_number']) else 'open'} {a['path_or_number']}")
 def open_file(ctx, path_or_number: str):
     return ctx.apps.open_path(path_or_number)
 
