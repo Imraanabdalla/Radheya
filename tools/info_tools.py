@@ -116,7 +116,7 @@ def convert_currency(ctx, amount: float, from_currency: str, to_currency: str):
     return info.convert_currency(amount, from_currency, to_currency)
 
 
-@tool("convert_units", "Convert length, weight, volume, area, speed, data size or temperature.",
+@tool("convert_units", "Convert length, weight, volume, area, speed, time, data size or temperature.",
       {"value": P("number", "Amount"), "from_unit": P("string", "e.g. lbs"), "to_unit": P("string", "e.g. kg")},
       ["value", "from_unit", "to_unit"], category="info")
 def convert_units(ctx, value: float, from_unit: str, to_unit: str):
