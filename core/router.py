@@ -175,7 +175,8 @@ def match(text: str, music_playing: bool = False) -> Route | None:
         body = re.sub(start + r"\s*(?:to|about|for|that)?\s*", "", raw, flags=re.I)
         what = strip_time_phrases(body) or ("Wake up" if re.search(r"\b(wake|alarm)\b", t) else "Reminder")
         return Route("set_reminder", {"text": what[:1].upper() + what[1:], "when": raw}, llm_preferred=due is None)
-    if re.fullmatch(r"(what are|show|list|read)( me)?( all)?( my)?( upcoming)? (reminders|alarms|timers)( for today)?|do i have any (reminders|alarms)", t):
+    if re.fullmatch(r"(what are|show|list|read)( me)?( all)?( my)?( upcoming)? (reminders|alarms|timers)( for today)?|do i have any (reminders|alarms)|"
+                    r"what (reminders|alarms|timers) do i have", t):
         return Route("list_reminders", {})
     m = re.fullmatch(r"(?:cancel|delete|remove|stop) (?:the |my )?(?:reminder|alarm)(?: (?:number |#|to |about |for |at )?(.+))?", t)
     if m:
@@ -192,9 +193,9 @@ def match(text: str, music_playing: bool = False) -> Route | None:
         return Route("add_note", {"content": (m.group(1) or m.group(2)).strip()})
     if re.fullmatch(r"(show|read|list|what are)( me)?( all)?( my)? notes", t):
         return Route("list_notes", {})
-    m = re.fullmatch(r"find (.+?) in my notes|search my notes for (.+)", raw, flags=re.I)
+    m = re.fullmatch(r"find (.+?) in my notes|search my notes for (.+)|find (?:my )?notes about (.+)", raw, flags=re.I)
     if m:
-        search = (m.group(1) or m.group(2)).strip()
+        search = _first(m).strip()
         if search:
             return Route("list_notes", {"search": search})
     m = re.fullmatch(r"add (.+?) to (?:my |the )?(?:to ?-?do|task|todo)(?: list)?|add (?:a )?(?:task|to ?-?do)[:,]? (.+)", raw, flags=re.I)
@@ -243,7 +244,7 @@ def match(text: str, music_playing: bool = False) -> Route | None:
         return None  # multi-step → AI
 
     # ------------------------------------------------ system controls
-    if re.fullmatch(r"(take|capture|grab)( a)? (screenshot|screen ?shot|snapshot|screen capture)|screenshot", t):
+    if re.fullmatch(r"(take|capture|grab)( a)? (screenshot|screen ?shot|snapshot|screen capture)|screenshot|(capture|grab)( my| the)? screen", t):
         return Route("take_screenshot", {})
     if re.fullmatch(r"(what('s| is) on my screen|describe (my |the )?screen|look at (my |the )?screen|read (my |the )?screen)", t):
         return Route("describe_screen", {})
@@ -376,6 +377,11 @@ def match(text: str, music_playing: bool = False) -> Route | None:
             return Route("convert_units", {"value": amount, "from_unit": source, "to_unit": target})
         if source in CURRENCIES and target in CURRENCIES:
             return Route("convert_currency", {"amount": amount, "from_currency": source, "to_currency": target})
+    m = re.fullmatch(r"how many ([a-z°/ ]+?) in (\d[\d,]*(?:\.\d+)?) ?([a-z°/ ]+)", t)     # the target unit comes first
+    if m:
+        amount, source, target = float(m.group(2).replace(",", "")), m.group(3).strip(), m.group(1).strip()
+        if convert(amount, source, target) is not None:     # not "how many people in 2 cities"
+            return Route("convert_units", {"value": amount, "from_unit": source, "to_unit": target})
     maths = r"plus|minus|times|divided by|multiplied by|percent of|% of|squared|cubed|square root|to the power|raised to"
     m = re.fullmatch(rf"(?:(?:what(?:'s| is)|calculate|compute|how much is) )?"
                      rf"(?:[\d\s.,+\-*/x×÷()^%]+|.*\d.*(?:{maths}).*|.*(?:square root|factorial) of \d.*|\d+(?:\.\d+)?\s+factorial)", t)
