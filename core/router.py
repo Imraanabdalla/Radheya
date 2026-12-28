@@ -344,6 +344,8 @@ def match(text: str, music_playing: bool = False) -> Route | None:
     # ------------------------------------------------ information
     if re.fullmatch(r"(what('s| is) the )?time( is it)?( now)?|what time is it|tell me the time|(what('s| is) )?(today'?s )?date|what day is (it|today)|today'?s date", t):
         return Route("current_datetime", {})
+    if re.fullmatch(r"(flip|toss)( a)? coin", t):
+        return Route("flip_coin", {})
     m = re.fullmatch(r"(?:how(?:'s| is) the |what(?:'s| is) the )?(weather|temperature|forecast)(?: like)?(?: (?:in|at|for) ([a-z .'-]+?))?(?: (today|now|tomorrow|this week))?", t)
     if m:
         days = 3 if (m.group(1) == "forecast" or m.group(3) in ("tomorrow", "this week")) else 0
