@@ -46,7 +46,11 @@ def convert(value: float, source: str, target: str) -> float | None:
     if not a or not b or a[0] != b[0]:
         return None
     if a[0] == "temperature":
-        s, t = source.strip().lower().replace("°", "").removeprefix("degrees ")[0], target.strip().lower().replace("°", "").removeprefix("degrees ")[0]
+        def _scale(name: str) -> str:
+            n = name.strip().lower().replace("°", "")
+            return n.removeprefix("degrees ").removeprefix("degree ")[0]
+
+        s, t = _scale(source), _scale(target)
         celsius = {"c": value, "f": (value - 32) * 5 / 9, "k": value - 273.15}[s]
         return {"c": celsius, "f": celsius * 9 / 5 + 32, "k": celsius + 273.15}[t]
     return value * a[1] / b[1]
