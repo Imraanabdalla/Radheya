@@ -146,12 +146,12 @@ def press_keys(ctx, keys: str):
 
 @tool("clipboard", "Read the clipboard or copy text to it.",
       {"action": P("string", "get or set", enum=["get", "set"]), "text": P("string", "Text to copy for 'set'")},
-      ["action"], category="keyboard", untrusted=True)
+      ["action"], category="keyboard")
 def clipboard(ctx, action: str, text: str = ""):
     if action == "set":
         return sysvc.clipboard_set(text)
     content = sysvc.clipboard_get()
-    return f"Clipboard contains:\n{content[:3000]}" if content else "The clipboard is empty."
+    return ToolResult(f"Clipboard contains:\n{content[:3000]}", untrusted=True) if content else "The clipboard is empty."
 
 
 # ------------------------------------------------------------------- screen

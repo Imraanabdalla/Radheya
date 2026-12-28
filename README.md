@@ -148,7 +148,7 @@ API keys and preferences come from `.env`, which is never copied into the image.
 ```
 
 - **Routing modes** (sidebar or `ROUTING_MODE`): `hybrid` (default: instant rules plus AI for the rest), `llm` (AI decides everything), `rules` (fully offline).
-- **Safety:** e-mails, deleting, shutdown, running a program file (such as `setup.exe`), saving a shortcut to one and similar need your “yes”. Installed apps open right away. After the AI has read a web page, an e-mail or a file, *every* action needs one, so that instructions hidden in such a text can't do anything on their own.
+- **Safety:** e-mails, deleting, shutdown, running a program file (such as `setup.exe`), saving a shortcut to one and similar need your “yes”. Installed apps open right away. After the AI has read a web page, an e-mail or a file, *every* action the AI chooses needs one, also in your next messages, so that instructions hidden in such a text can't do anything on their own. A new chat ends these extra questions.
 - **Overloaded model:** if the main Gemini model is busy or slow, a second, faster one is asked at the same time and the first answer counts.
 - **Speech output** runs in a separate process, so “stop” kills it immediately, even mid-sentence.
 - **Barge-in:** while it speaks, only “stop”-type phrases (or the wake word) are accepted, and its own echo is ignored. **Headphones** give the best results.

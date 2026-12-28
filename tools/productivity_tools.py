@@ -210,8 +210,8 @@ def search_history(ctx, text: str):
     rows = ctx.memory.search_history(text)
     if not rows:
         return f"Nothing about '{text}' in our past conversations."
-    return "Found in earlier chats:\n" + "\n".join(
-        f"- [{r['created_at'][:16]}] {r['role']}: {r['content'][:140]}" for r in rows)
+    return ToolResult("Found in earlier chats:\n" + "\n".join(
+        f"- [{r['created_at'][:16]}] {r['role']}: {r['content'][:140]}" for r in rows), untrusted=any(r["untrusted"] for r in rows))
 
 
 # ------------------------------------------------------------------ contacts
