@@ -23,6 +23,8 @@ for _kind, _table in {
                "tablespoon tbsp": 0.01478676478, "teaspoon tsp": 0.00492892159},
     "area": {"sqm": 1.0, "sqft": 0.09290304, "acre": 4046.8564224, "hectare": 10000.0},
     "speed": {"kmph kph km/h": 1.0, "mph": 1.609344},
+    "time": {"s sec second": 1.0, "min minute": 60.0, "h hr hrs hour": 3600.0,
+             "d day": 86400.0, "w wk wks week": 604800.0},
     "data": {"kb": 1.0, "mb": 1024.0, "gb": 1024.0 ** 2, "tb": 1024.0 ** 3},
     "temperature": {"c celsius °c centigrade": 0.0, "f fahrenheit °f": 0.0, "k kelvin": 0.0},
 }.items():

@@ -91,6 +91,22 @@ class RouterTests(unittest.TestCase):
             self.assertTrue(registry.clean_args(t, r.args) is not None, text)      # the tool accepts these arguments
             self.assertLessEqual(set(r.args), set(t.parameters["properties"]), text)
 
+    def test_time_unit_routes(self):
+        for text, args in (
+            ("convert 3 hours to minutes", {"value": 3.0, "from_unit": "hours", "to_unit": "minutes"}),
+            ("90 sec to min", {"value": 90.0, "from_unit": "sec", "to_unit": "min"}),
+            ("5 m to cm", {"value": 5.0, "from_unit": "m", "to_unit": "cm"}),
+        ):
+            with self.subTest(text=text):
+                route = router.match(text)
+                self.assertIsNotNone(route)
+                self.assertEqual(route.tool, "convert_units")
+                self.assertEqual(route.args, args)
+                self.assertIsNotNone(registry.clean_args(registry.tools[route.tool], route.args))
+        self.assertIsNone(router.match("3 hours to km"))
+        self.assertEqual(registry.tools["convert_units"].func(None, 3, "hours", "minutes"),
+                         "3 hours = 180 minutes")
+
     def test_factorial_commands(self):
         for text, answer in (("5 factorial", "120"), ("what is 5 factorial", "120"),
                              ("calculate 0 factorial", "1"), ("How much is 6 factorial?", "720"),
@@ -273,6 +289,22 @@ class KeysUnitsMathsTests(unittest.TestCase):
         self.assertAlmostEqual(convert(273.15, "degree Kelvin", "degrees Celsius"), 0.0, 6)
         self.assertAlmostEqual(convert(5, "km", "miles"), 3.1069, 3)
         self.assertIsNone(convert(1, "kg", "miles"))
+
+    def test_time_units(self):
+        for amount, source, target, expected in (
+            (3, "hours", "minutes", 180),
+            (2, "days", "hours", 48),
+            (90, "seconds", "minutes", 1.5),
+            (1, "week", "day", 7),
+            (2, "hrs", "sec", 7200),
+            (1, "wk", "d", 7),
+            (5, "m", "cm", 500),
+        ):
+            with self.subTest(source=source, target=target):
+                self.assertAlmostEqual(convert(amount, source, target), expected)
+                self.assertAlmostEqual(convert(expected, target, source), amount)
+        self.assertIsNone(convert(3, "hours", "km"))
+        self.assertIsNone(convert(5, "m", "sec"))
 
     def test_calculator(self):
         for text, answer in {
