@@ -261,6 +261,8 @@ def match(text: str, music_playing: bool = False) -> Route | None:
     m = re.fullmatch(rf"(?:(?:set|change|increase|raise|decrease|lower|reduce) )?(?:the )?(?:screen )?brightness(?: to| at)? {_PERCENT}", t)
     if m:
         return Route("brightness", {"action": "set", "value": _num(m.group(1))})
+    if re.fullmatch(r"(?:(?:(?:set|change) )?(?:the )?(?:screen )?brightness(?: to| at)? (?:the )?(?:max|maximum|full)|(?:full|max|maximum) brightness)", t):
+        return Route("brightness", {"action": "set", "value": 100})
     if re.fullmatch(r"(increase|raise|turn up)( the)?( screen)? brightness( up)?|brightness up|brighter", t):
         return Route("brightness", {"action": "up"})
     if re.fullmatch(r"(decrease|lower|reduce|turn down)( the)?( screen)? brightness( down)?|brightness down|dimmer|dim( the)? screen", t):
