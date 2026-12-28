@@ -2,6 +2,7 @@
 
 import unittest
 from datetime import datetime
+from unittest.mock import patch
 
 import helpers  # noqa: F401  (must come first)
 from core import router
@@ -9,6 +10,7 @@ from core.memory import ERROR_SOURCE, Memory
 from core.timeparse import describe_recurrence, duration_text, next_occurrence, parse_duration, parse_when, strip_time_phrases
 from core.tools import registry
 from services import info
+from tools.info_tools import flip_coin, roll_dice
 from utils.keys import parse_keys
 from utils.text import clean_for_speech, is_stop_command, md_to_html, strip_wake_word, yes_or_no
 from utils.units import convert
@@ -77,6 +79,7 @@ class RouterTests(unittest.TestCase):
         "100 usd to inr": "convert_currency", "show desktop": "press_keys", "press ctrl shift t": "press_keys",
         "what's the battery": "battery_status", "find my resume pdf": "find_files", "cancel the timer": "cancel_reminder",
         "remember to buy milk": "add_todo", "force close chrome": "close_app", "open resume.pdf": "open_app",
+        "flip a coin": "flip_coin", "roll a dice": "roll_dice", "roll two dice": "roll_dice",
     }
 
     def test_routes(self):
@@ -110,7 +113,26 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(args("start a 30 second timer for eggs"), {"duration": "30 second", "label": "eggs"})
         self.assertEqual(args("go to google"), {"name": "google"})
         self.assertEqual(args("kill chrome"), {"name": "chrome", "force": True})
+        self.assertEqual(args("roll a dice"), {"count": 1})
+        self.assertEqual(args("roll two dice"), {"count": 2})
         self.assertEqual(args("next", playing=True), {"action": "next"})           # only while a song is loaded
+
+
+class CoinAndDiceTests(unittest.TestCase):
+    def test_flip_coin(self):
+        for side in ("heads", "tails"):
+            with patch("random.choice", return_value=side):
+                self.assertEqual(flip_coin(None), f"It's {side}!")
+
+    def test_roll_dice(self):
+        with patch("random.randint", return_value=4):
+            self.assertEqual(roll_dice(None), "You rolled a 4!")
+        with patch("random.randint", side_effect=[3, 5]):
+            self.assertEqual(roll_dice(None, 2), "You rolled 3, 5. Total: 8.")
+
+    def test_dice_limit(self):
+        for count in (0, 11, 50):
+            self.assertEqual(roll_dice(None, count), "I can roll between 1 and 10 dice at once.")
 
 
 class TextTests(unittest.TestCase):
