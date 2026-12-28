@@ -102,6 +102,61 @@ class RouterTests(unittest.TestCase):
         for text in ("5 factorial examples", "explain 5 factorial", "5 factorials"):
             self.assertIsNone(router.match(text), text)
 
+    def test_note_search_routes(self):
+        for text, search in (
+            ("find milk in my notes", "milk"),
+            ("search my notes for milk", "milk"),
+            ("Find Milk and eggs in my notes?", "Milk and eggs"),
+            ("Please search my notes for 100%", "100%"),
+            ("search my notes for milk on google", "milk on google"),
+            ("find resume pdf in my notes", "resume pdf"),
+        ):
+            with self.subTest(text=text):
+                route = router.match(text)
+                self.assertIsNotNone(route)
+                self.assertEqual(route.tool, "list_notes")
+                self.assertEqual(route.args, {"search": search})
+                self.assertFalse(route.llm_preferred)
+                self.assertEqual(registry.clean_args(registry.tools[route.tool], route.args), route.args)
+
+        for text, tool, args in (
+            ("show my notes", "list_notes", {}),
+            ("find my resume pdf", "find_files", {"name": "resume", "extension": "pdf"}),
+            ("search for milk", "web_search", {"query": "milk"}),
+            ("take a note search my notes for milk", "add_note", {"content": "search my notes for milk"}),
+        ):
+            with self.subTest(text=text):
+                route = router.match(text)
+                self.assertEqual((route.tool, route.args), (tool, args))
+
+        for text in ("find in my notes", "find   in my notes", "search my notes for"):
+            self.assertIsNone(router.match(text), text)
+
+    def test_note_search_stays_local(self):
+        for mode in ("rules", "hybrid"):
+            with self.subTest(mode=mode):
+                a, script, events = helpers.make_assistant(helpers.says("unexpected fallback"), mode=mode)
+                a.memory.add_note("buy Milk and eggs")
+                a.memory.add_note("read a book", title="Milk recipe")
+                a.memory.add_note("budget 100%")
+                a.memory.add_note("budget 1000")
+                for text in ("find milk in my notes", "search my notes for milk"):
+                    reply = a.handle(text)
+                    self.assertIn("buy Milk and eggs", reply)
+                    self.assertIn("read a book", reply)  # title matches too
+                    self.assertNotIn("budget", reply)
+                reply = a.handle("search my notes for 100%")
+                self.assertIn("budget 100%", reply)
+                self.assertNotIn("budget 1000", reply)
+                reply = a.handle("search my notes for Milk and eggs")
+                self.assertIn("buy Milk and eggs", reply)
+                self.assertNotIn("read a book", reply)
+                self.assertEqual(a.handle("search my notes for milk and delete note 1"), "No notes found.")
+                self.assertEqual(a.handle("search my notes for missing"), "No notes found.")
+                self.assertEqual([d["name"] for kind, d in events if kind == "tool"], ["list_notes"] * 6)
+                self.assertEqual(script.requests, [])
+                self.assertEqual(len(a.memory.list_notes()), 4)  # read-only
+
     def test_ai_needed(self):
         for text in ("tell me a joke", "open notepad and type hello", "explain quantum computing"):
             self.assertIsNone(router.match(text), text)

@@ -192,6 +192,11 @@ def match(text: str, music_playing: bool = False) -> Route | None:
         return Route("add_note", {"content": (m.group(1) or m.group(2)).strip()})
     if re.fullmatch(r"(show|read|list|what are)( me)?( all)?( my)? notes", t):
         return Route("list_notes", {})
+    m = re.fullmatch(r"find (.+?) in my notes|search my notes for (.+)", raw, flags=re.I)
+    if m:
+        search = (m.group(1) or m.group(2)).strip()
+        if search:
+            return Route("list_notes", {"search": search})
     m = re.fullmatch(r"add (.+?) to (?:my |the )?(?:to ?-?do|task|todo)(?: list)?|add (?:a )?(?:task|to ?-?do)[:,]? (.+)", raw, flags=re.I)
     if m:
         return Route("add_todo", {"task": (m.group(1) or m.group(2)).strip()})
