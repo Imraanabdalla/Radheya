@@ -190,6 +190,10 @@ tests/                  offline tests: python tests/run_all.py
 data/                   created at runtime: assistant.db, logs, screenshots
 ```
 
+## Command benchmark
+
+Run `python -m benchmarks.router --out router-results` to check the built-in router without a model. See the [benchmark method and scoring](benchmarks/README.md).
+
 ## 🔧 Troubleshooting
 - **Anything:** run `run_windows.bat --check`. It tests settings, microphone, voices and the AI connection.
 - **PyAudio or pygame can't be installed:** you are using Python 3.14 or newer. Install Python 3.12 and run `run_windows.bat` again.
