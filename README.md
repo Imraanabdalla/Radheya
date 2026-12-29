@@ -58,6 +58,8 @@ at any moment to cut it off. It **remembers** your conversations and personal fa
    for a free local model.
 4. Click 🎤 or press **Ctrl+M** to talk, or just type.
 
+Choosing a local model? [Compare Qwen and Llama on seven Notepad tasks](docs/local-llm-benchmarks.md) with Radheya v2.2.0.
+
 Manual install:
 ```bash
 py -3.12 -m venv .venv && .venv\Scripts\activate      # (Linux/macOS: python3.12 -m venv .venv; source .venv/bin/activate)
