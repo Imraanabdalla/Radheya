@@ -45,7 +45,7 @@ class RouterControls(unittest.TestCase):
             self.assertIn("missed (run 1)", (out / "report.md").read_text(encoding="utf-8"))
 
     def test_inputs_and_percentile(self):
-        self.assertEqual(len(load()), 30)
+        self.assertEqual(len(load()), 36)
         self.assertEqual(timing([{"ms": i} for i in range(20, 0, -1)]), {"median_ms": 10.5, "p95_ms": 19})
 
 
