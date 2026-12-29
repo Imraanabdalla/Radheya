@@ -226,3 +226,8 @@ and pull requests are always welcome.
 ## 📄 License
 
 [MIT](LICENSE)
+
+## Custom Tools Guide
+
+For a beginner-friendly walkthrough of the tool registry, parameter validation, and examples, see [Custom Tools Guide](docs/custom-tools.md).
+
