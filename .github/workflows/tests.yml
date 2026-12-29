@@ -24,7 +24,15 @@ jobs:
           cache: pip
           cache-dependency-path: requirements*
       - run: python -m pip install -r requirements.txt -c requirements.lock
-      - run: python tests/run_all.py
+      - run: python -m pip install -r requirements-coverage.txt
+      - run: python tests/run_all.py --coverage
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: coverage-desktop-windows
+          path: coverage-reports/
+          include-hidden-files: true
+          if-no-files-found: ignore
 
   web:
     name: Web version (Linux)
@@ -38,7 +46,40 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-server*
       - run: python -m pip install -r requirements-server.txt -c requirements-server.lock
-      - run: python -m unittest discover -v -p test_server.py
-        working-directory: tests
-        env:
-          PYTHONPATH: ${{ github.workspace }}/tests
+      - run: python -m pip install -r requirements-coverage.txt
+      - run: python tests/run_all.py --coverage --pattern test_server.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: coverage-web-linux
+          path: coverage-reports/
+          include-hidden-files: true
+          if-no-files-found: ignore
+
+  combined:
+    name: Combined coverage (Windows + Linux)
+    needs: [desktop, web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-coverage.txt
+      - run: python -m pip install -r requirements-coverage.txt
+      - uses: actions/download-artifact@v7
+        with:
+          name: coverage-desktop-windows
+          path: coverage-input/desktop
+      - uses: actions/download-artifact@v7
+        with:
+          name: coverage-web-linux
+          path: coverage-input/web
+      - run: python tests/combine_coverage.py coverage-input/desktop coverage-input/web --output coverage-combined
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage-combined
+          path: coverage-combined/
+          include-hidden-files: true

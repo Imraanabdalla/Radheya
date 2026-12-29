@@ -1,0 +1,20 @@
+[run]
+branch = True
+parallel = True
+relative_files = True
+concurrency =
+    thread
+    multiprocessing
+patch = subprocess
+source =
+    core
+    llm
+    services
+    server
+    tools
+    config
+    ui
+
+[report]
+show_missing = True
+skip_covered = False

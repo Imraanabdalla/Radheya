@@ -20,3 +20,6 @@ __pycache__/
 .vscode/
 .idea/
 .github/modernize/
+
+# Local test reports
+coverage-reports/
