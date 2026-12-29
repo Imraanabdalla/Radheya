@@ -14,6 +14,7 @@ source =
     tools
     config
     ui
+    utils
 
 [report]
 show_missing = True
