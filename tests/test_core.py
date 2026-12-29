@@ -151,6 +151,35 @@ class RouterTests(unittest.TestCase):
         for text in ("find in my notes", "find   in my notes", "search my notes for"):
             self.assertIsNone(router.match(text), text)
 
+    def test_everyday_wordings(self):
+        for text, tool, args in (
+            ("What reminders do I have?", "list_reminders", {}),
+            ("Find notes about milk", "list_notes", {"search": "milk"}),
+            ("find notes about Milk and eggs", "list_notes", {"search": "Milk and eggs"}),
+            ("Capture my screen", "take_screenshot", {}),
+            ("How many minutes in 2 hours?", "convert_units", {"value": 2.0, "from_unit": "hours", "to_unit": "minutes"}),
+            ("how many seconds in 5 minutes", "convert_units", {"value": 5.0, "from_unit": "minutes", "to_unit": "seconds"}),
+            ("how many cm in 2 m", "convert_units", {"value": 2.0, "from_unit": "m", "to_unit": "cm"}),
+            # the wordings that already worked
+            ("Show my reminders", "list_reminders", {}),
+            ("Find milk in my notes", "list_notes", {"search": "milk"}),
+            ("Take a screenshot", "take_screenshot", {}),
+            ("Convert 2 hours to minutes", "convert_units", {"value": 2.0, "from_unit": "hours", "to_unit": "minutes"}),
+            ("5 m to cm", "convert_units", {"value": 5.0, "from_unit": "m", "to_unit": "cm"}),
+            ("Set a timer for 10 minutes", "set_timer", {"duration": "10 minutes", "label": ""}),
+            ("Find my resume PDF", "find_files", {"name": "resume", "extension": "pdf"}),
+        ):
+            with self.subTest(text=text):
+                route = router.match(text)
+                self.assertIsNotNone(route)
+                self.assertEqual((route.tool, route.args), (tool, args))
+                self.assertIsNotNone(registry.clean_args(registry.tools[route.tool], route.args))
+        self.assertEqual(registry.tools["convert_units"].func(None, 2, "hours", "minutes"), "2 hours = 120 minutes")
+
+        for text in ("how many km in 3 hours", "how many people in 2 cities", "find notes about",
+                     "what reminders do i have to set", "capture my screen name", "capture my screen and email it"):
+            self.assertIsNone(router.match(text), text)
+
     def test_note_search_stays_local(self):
         for mode in ("rules", "hybrid"):
             with self.subTest(mode=mode):

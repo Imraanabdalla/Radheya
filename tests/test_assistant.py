@@ -369,6 +369,7 @@ class WebVersionTests(unittest.TestCase):
     def test_pc_commands_without_an_ai(self):
         a, _, _ = make_assistant(mode="rules", desktop=False)
         self.assertIn("only works in the desktop app", a.handle("take a screenshot"))
+        self.assertIn("only works in the desktop app", a.handle("capture my screen"))
         self.assertIn("no AI model", a.handle("write a poem"))
 
     def test_links_are_handed_over(self):
