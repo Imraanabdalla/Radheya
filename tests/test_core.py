@@ -107,6 +107,24 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(registry.tools["convert_units"].func(None, 3, "hours", "minutes"),
                          "3 hours = 180 minutes")
 
+    def test_speed_unit_routes(self):
+        for text, expected_args, output in (
+            ("10 mph to kmh", {"value": 10.0, "from_unit": "mph", "to_unit": "kmh"}, "10 mph = 16.0934 kmh"),
+            ("5 m/s to kmph", {"value": 5.0, "from_unit": "m/s", "to_unit": "kmph"}, "5 m/s = 18 kmph"),
+            ("10 knots to kmph", {"value": 10.0, "from_unit": "knots", "to_unit": "kmph"}, "10 knots = 18.52 kmph"),
+            ("how many metres per second in 36 kmh", {"value": 36.0, "from_unit": "kmh",
+                                                     "to_unit": "metres per second"}, "36 kmh = 10 metres per second"),
+        ):
+            with self.subTest(text=text):
+                route = router.match(text)
+                self.assertIsNotNone(route)
+                self.assertEqual(route.tool, "convert_units")
+                self.assertEqual(route.args, expected_args)
+                self.assertIsNotNone(registry.clean_args(registry.tools[route.tool], route.args))
+                result = registry.tools[route.tool].func(None, **route.args)
+                self.assertEqual(result, output)
+        self.assertIsNone(router.match("5 m/s to cm"))
+
     def test_factorial_commands(self):
         for text, answer in (("5 factorial", "120"), ("what is 5 factorial", "120"),
                              ("calculate 0 factorial", "1"), ("How much is 6 factorial?", "720"),
@@ -318,6 +336,25 @@ class KeysUnitsMathsTests(unittest.TestCase):
         self.assertAlmostEqual(convert(273.15, "degree Kelvin", "degrees Celsius"), 0.0, 6)
         self.assertAlmostEqual(convert(5, "km", "miles"), 3.1069, 3)
         self.assertIsNone(convert(1, "kg", "miles"))
+
+    def test_speed_units(self):
+        for amount, source, target, expected in (
+            (10, "mph", "kmh", 16.09344),
+            (5, "m/s", "kmph", 18),
+            (5, "mps", "km/h", 18),
+            (10, "knots", "kmph", 18.52),
+            (1, "knot", "kph", 1.852),
+            (5, "meters per second", "kmh", 18),
+            (5, "metres per second", "kmh", 18),
+            (1, "meter per second", "kmh", 3.6),
+            (1, "metre per second", "kmh", 3.6),
+        ):
+            with self.subTest(source=source, target=target):
+                self.assertAlmostEqual(convert(amount, source, target), expected)
+                self.assertAlmostEqual(convert(expected, target, source), amount)
+        self.assertIsNone(convert(1, "m/s", "m"))
+        self.assertIsNone(convert(1, "kmh", "kg"))
+        self.assertAlmostEqual(convert(5, "m", "cm"), 500)
 
     def test_time_units(self):
         for amount, source, target, expected in (

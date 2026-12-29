@@ -22,7 +22,7 @@ for _kind, _table in {
     "volume": {"ml milliliter millilitre": 0.001, "l liter litre": 1.0, "gallon gal": 3.785411784, "cup": 0.2365882365,
                "tablespoon tbsp": 0.01478676478, "teaspoon tsp": 0.00492892159},
     "area": {"sqm": 1.0, "sqft": 0.09290304, "acre": 4046.8564224, "hectare": 10000.0},
-    "speed": {"kmph kph km/h": 1.0, "mph": 1.609344},
+    "speed": {"kmph kph km/h kmh": 1.0, "mph": 1.609344, "m/s mps": 3.6, "knot knots": 1.852},
     "time": {"s sec second": 1.0, "min minute": 60.0, "h hr hrs hour": 3600.0,
              "d day": 86400.0, "w wk wks week": 604800.0},
     "data": {"kb": 1.0, "mb": 1024.0, "gb": 1024.0 ** 2, "tb": 1024.0 ** 3},
@@ -38,7 +38,8 @@ for _kind, _table in {
 def _unit(name: str) -> tuple[str, float] | None:
     n = name.strip().lower().rstrip(".").replace("degrees ", "").replace("degree ", "")
     n = {"square feet": "sqft", "square foot": "sqft", "sq ft": "sqft", "square meters": "sqm", "square metres": "sqm",
-         "sq m": "sqm", "miles per hour": "mph", "kilometers per hour": "kmph", "kilometres per hour": "kmph"}.get(n, n)
+         "sq m": "sqm", "miles per hour": "mph", "kilometers per hour": "kmph", "kilometres per hour": "kmph",
+         "meter per second": "m/s", "meters per second": "m/s", "metre per second": "m/s", "metres per second": "m/s"}.get(n, n)
     return _UNITS.get(n)
 
 
