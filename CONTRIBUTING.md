@@ -36,6 +36,21 @@ python tests/run_all.py
 
 GitHub runs both sets on every push and pull request.
 
+
+### Coverage
+
+Coverage is optional for local development. From the project root:
+
+```bash
+python -m pip install -r requirements-coverage.txt
+python tests/run_all.py --coverage
+```
+
+To measure only the web tests, use `python tests/run_all.py --coverage --pattern test_server.py`.
+The runner combines separately collected process data, prints a branch-aware summary, and writes HTML and XML reports into a fresh directory under `coverage-reports/`. Open the reported `html/index.html` to see missed lines, including modules never imported. Fully skipped test files are marked SKIP; partially skipped files are marked ok+SKIP. Test failures still produce a nonzero exit; no coverage minimum applies yet.
+
+The Windows desktop and Linux web actions upload their reports separately: differences in source coverage and platform-specific skips are expected. The raw coverage data is also included for optional cross-platform evaluation; relative source paths are recorded from the project root. Do not compare branch percentage against line-only coverage.
+
 ## Where things are
 
 | Folder | What belongs there |

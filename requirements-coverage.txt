@@ -1,0 +1,2 @@
+# Optional test tooling; no runtime dependency.
+coverage==7.18.1
