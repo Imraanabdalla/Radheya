@@ -26,6 +26,8 @@ class TimeParseTests(unittest.TestCase):
 
     def test_relative(self):
         self.check("in 10 minutes", datetime(2026, 12, 10, 10, 10))
+        self.check("In 30 minutes", datetime(2026, 12, 10, 10, 30))
+        self.check("In 2 hours", datetime(2026, 12, 10, 12, 0))
         self.check("in half an hour", datetime(2026, 12, 10, 10, 30))
         self.check("after 2 hrs 15 min", datetime(2026, 12, 10, 12, 15))
         self.check("in an hour and a half", datetime(2026, 12, 10, 11, 30))
@@ -34,6 +36,7 @@ class TimeParseTests(unittest.TestCase):
         self.check("at 5 pm", datetime(2026, 12, 10, 17, 0))
         self.check("at 9 am", datetime(2026, 12, 11, 9, 0))          # already past → tomorrow
         self.check("tomorrow at 9", datetime(2026, 12, 11, 9, 0))
+        self.check("Tomorrow at 9 AM", datetime(2026, 12, 11, 9, 0))
         self.check("on friday at 10am", datetime(2026, 12, 11, 10, 0))
         self.check("at 7 in the evening", datetime(2026, 12, 10, 19, 0))
         self.check("2027-01-05 14:30", datetime(2027, 1, 5, 14, 30))
@@ -43,6 +46,16 @@ class TimeParseTests(unittest.TestCase):
         self.check("every day at 8 am", datetime(2026, 12, 11, 8, 0), "daily")
         self.check("every 30 minutes", datetime(2026, 12, 10, 10, 30), "every:1800")
         self.check("every monday at 9 am", datetime(2026, 12, 14, 9, 0), "weekly")
+        self.check("Every weekday at 7 AM", datetime(2026, 12, 11, 7, 0), "weekdays")
+
+    def test_weekday_at_the_exact_time_on_friday_skips_the_weekend(self):
+        friday = datetime(2026, 12, 11, 7, 0)
+        monday = datetime(2026, 12, 14, 7, 0)
+        self.assertEqual(parse_when("Every weekday at 7 AM", friday), (monday, "weekdays"))
+
+    def test_incomplete_duration_and_invalid_clock(self):
+        for text in ("In 30", "at 25:00", "at 7:90"):
+            self.assertEqual(parse_when(text, self.now), (None, ""), text)
 
     def test_not_a_time(self):
         for text in ("hello", "call 5 people", "", "buy 2 kg rice"):
