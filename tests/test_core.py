@@ -57,6 +57,18 @@ class TimeParseTests(unittest.TestCase):
             self.assertEqual(parse_duration(text), secs, text)
         self.assertEqual(duration_text(5400), "1 hour 30 minutes")
 
+    def test_impossible_dates_do_not_fall_back_to_the_clock(self):
+        for text in ("on 31 February 2027 at 9 AM", "February 31, 2027 at 9 AM", "31/02/2027 9 AM",
+                     "2027-02-31 09:00", "on 32nd at 9 AM", "every day on 31 February 2027 at 9 AM"):
+            with self.subTest(text=text):
+                self.check(text, None)
+
+    def test_valid_dates_still_use_the_clock(self):
+        for text in ("on 28 February 2027 at 9 AM", "28/02/2027 9 AM", "02/28/2027 9 AM"):
+            self.check(text, datetime(2027, 2, 28, 9, 0))
+        self.check("on 29 February at 9 AM", datetime(2028, 2, 29, 9, 0))
+        self.check("on the 31st at 9 AM", datetime(2026, 12, 31, 9, 0))
+
     def test_repeating(self):
         due = datetime(2026, 12, 31, 9, 0)
         self.assertEqual(next_occurrence(due, "daily", datetime(2027, 1, 5, 10, 0)), datetime(2027, 1, 6, 9, 0))

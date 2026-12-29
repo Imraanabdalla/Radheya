@@ -154,8 +154,8 @@ def _recurrence(s: _Scan) -> tuple[str, str]:
     return "", ""
 
 
-def _day(s: _Scan, now: datetime) -> tuple[datetime, str, str]:
-    """(day, kind, part of the day). kind: '' = not mentioned, 'today', 'date', 'weekday'."""
+def _day(s: _Scan, now: datetime) -> tuple[datetime | None, str, str]:
+    """Return (day, kind, part). An impossible date has day=None. An omitted day has kind=''."""
     # A date in what should be remembered ("pack for tomorrow") only counts if there is no better one.
     for before in (r"(?<!\bfor\s)(?<!\babout\s)(?<!\bof\s)(?<!\bthe\s)", r"(?<!\babout\s)(?:\bfor\s+)?"):
         if s.take(before + r"\b(?:the\s+)?day\s+after\s+tomorrow\b(?!')"):
@@ -174,8 +174,7 @@ def _day(s: _Scan, now: datetime) -> tuple[datetime, str, str]:
                                 rf"(?!\s*(?::|{_AMPM}|{_UNIT}))(?:,?\s+(?P<y>20\d\d))?"))
         if m:
             day = _date(now, int(m["d"]), _MONTH3.index(m["m"][:3].lower()) + 1, int(m["y"]) if m["y"] else None)
-            if day:
-                return day, "date", ""
+            return day, "date", ""
         m = s.take(before + r"\b(?:on\s+)?(\d{1,2})([/.-])(\d{1,2})\2(\d{4}|\d{2})\b") or s.take(r"\bon\s+(\d{1,2})(/)(\d{1,2})\b")
         if m:                                               # day/month, or month/day when only that is possible
             d, mo = int(m.group(1)), int(m.group(3))
@@ -183,13 +182,10 @@ def _day(s: _Scan, now: datetime) -> tuple[datetime, str, str]:
                 d, mo = mo, d
             year = int(m.group(4)) if m.re.groups >= 4 and m.group(4) else None
             day = _date(now, d, mo, year) if 1 <= mo <= 12 else None
-            if day:
-                return day, "date", ""
+            return day, "date", ""
         m = s.take(r"\bon\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)\b")
         if m:
-            day = _date(now, int(m.group(1)))
-            if day:
-                return day, "date", ""
+            return _date(now, int(m.group(1))), "date", ""
         m = s.take(before + rf"\b(?:(?:on|by|this|next|coming)\s+)*({_DAY})\b(?!'|s\b)"
                             rf"|\b(?:on|next)\s+({_DAY_SHORT})\b(?!')")
         if m:
@@ -287,6 +283,8 @@ def _read(text: str, now: datetime) -> tuple[datetime | None, str, list[tuple[in
     # ---- which day, what time
     if not kind:
         day, kind, day_part = _day(s, now)
+        if day is None:
+            return None, "", []
         part = part or day_part
     clock = _clock(s)
     m = s.take(r"\b(?:in|during)\s+(?:the\s+)?(?:early\s+|late\s+)?(morning|afternoon|evening|night)\b(?!')|\bat\s+(night)\b")
