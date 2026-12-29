@@ -47,6 +47,10 @@ def _num(s: str | None) -> int | None:
     return int(m.group()) if m else None
 
 
+def _amount(text: str) -> float:
+    return float(text.replace("minus ", "-").replace(",", ""))
+
+
 def _first(m: re.Match) -> str | None:
     """The one group that matched, in a pattern made of alternatives."""
     return next((g for g in m.groups() if g), None)
@@ -69,6 +73,7 @@ _NOT_A_NAME = re.compile(r"\b(later|back|when|at|in|on|if|after|before|tomorrow|
 _VAGUE = {"it", "that", "this", "them", "about it", "about that", "everything about it", "one", "all", "everything"}
 _EXTENSIONS = {"pdf": "pdf", "word": "docx", "doc": "docx", "docx": "docx", "excel": "xlsx", "ppt": "pptx",
                "powerpoint": "pptx", "video": "mp4", "zip": "zip", "text": "txt", "txt": "txt"}
+_AMOUNT = r"(?:-|minus )?\d[\d,]*(?:\.\d+)?"
 _PERCENT = r"(\d+)(?: ?%| percent)?"
 
 
@@ -370,16 +375,16 @@ def match(text: str, music_playing: bool = False) -> Route | None:
     m = re.fullmatch(r"(?:(?:tell me |read |show |get )?(?:the )?(?:latest |today'?s |top )?(?:news|headlines))(?: (?:about|on|regarding) (.+))?", t)
     if m:
         return Route("news", {"topic": m.group(1) or ""})
-    m = re.fullmatch(r"(?:convert |what(?:'s| is) |how much is )?([$€£₹])? ?(\d[\d,]*(?:\.\d+)?) ?([a-z°/ ]*?) ?(?:to|in|into) ([a-z°/ ]+)", t)
+    m = re.fullmatch(rf"(?:convert |what(?:'s| is) |how much is )?([$€£₹])? ?({_AMOUNT}) ?([a-z°/ ]*?) ?(?:to|in|into) ([a-z°/ ]+)", t)
     if m and (m.group(1) or m.group(3)):
-        amount, source, target = float(m.group(2).replace(",", "")), (m.group(1) or m.group(3)).strip(), m.group(4).strip()
+        amount, source, target = _amount(m.group(2)), (m.group(1) or m.group(3)).strip(), m.group(4).strip()
         if convert(amount, source, target) is not None:             # first: "10 pounds to kg" is a weight
             return Route("convert_units", {"value": amount, "from_unit": source, "to_unit": target})
-        if source in CURRENCIES and target in CURRENCIES:
+        if source in CURRENCIES and target in CURRENCIES and not m.group(2).startswith(("-", "minus ")):
             return Route("convert_currency", {"amount": amount, "from_currency": source, "to_currency": target})
-    m = re.fullmatch(r"how many ([a-z°/ ]+?) in (\d[\d,]*(?:\.\d+)?) ?([a-z°/ ]+)", t)     # the target unit comes first
+    m = re.fullmatch(rf"how many ([a-z°/ ]+?) in ({_AMOUNT}) ?([a-z°/ ]+)", t)     # the target unit comes first
     if m:
-        amount, source, target = float(m.group(2).replace(",", "")), m.group(3).strip(), m.group(1).strip()
+        amount, source, target = _amount(m.group(2)), m.group(3).strip(), m.group(1).strip()
         if convert(amount, source, target) is not None:     # not "how many people in 2 cities"
             return Route("convert_units", {"value": amount, "from_unit": source, "to_unit": target})
     maths = r"plus|minus|times|divided by|multiplied by|percent of|% of|squared|cubed|square root|to the power|raised to"

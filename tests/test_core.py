@@ -91,6 +91,21 @@ class RouterTests(unittest.TestCase):
             self.assertTrue(registry.clean_args(t, r.args) is not None, text)      # the tool accepts these arguments
             self.assertLessEqual(set(r.args), set(t.parameters["properties"]), text)
 
+    def test_negative_unit_conversions(self):
+        for text, value in (
+            ("Convert -40 c to f", -40.0),
+            ("Convert minus 40 c to f", -40.0),
+            ("How many f in -2.5 c?", -2.5),
+            ("How many f in minus 2.5 c?", -2.5),
+        ):
+            with self.subTest(text=text):
+                route = router.match(text)
+                self.assertIsNotNone(route)
+                self.assertEqual(route.tool, "convert_units")
+                self.assertEqual(route.args, {"value": value, "from_unit": "c", "to_unit": "f"})
+        self.assertIsNone(router.match("convert -40 usd to inr"))
+        self.assertIsNone(router.match("convert minus -40 c to f"))
+
     def test_time_unit_routes(self):
         for text, args in (
             ("convert 3 hours to minutes", {"value": 3.0, "from_unit": "hours", "to_unit": "minutes"}),
