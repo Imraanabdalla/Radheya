@@ -63,6 +63,14 @@ class TimeParseTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.check(text, None)
 
+    def test_ordinals_in_reminder_text_are_not_dates(self):
+        for task in ("remind me to meet Ravi on the 45th floor", "check the note on the 25th page",
+                     "call them on the 10th anniversary"):
+            with self.subTest(task=task):
+                text = task + " at 5 pm"
+                self.check(text, datetime(2026, 12, 10, 17, 0))
+                self.assertEqual(strip_time_phrases(text), task)
+
     def test_valid_dates_still_use_the_clock(self):
         for text in ("on 28 February 2027 at 9 AM", "28/02/2027 9 AM", "02/28/2027 9 AM"):
             self.check(text, datetime(2027, 2, 28, 9, 0))

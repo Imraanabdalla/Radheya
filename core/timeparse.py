@@ -183,7 +183,7 @@ def _day(s: _Scan, now: datetime) -> tuple[datetime | None, str, str]:
             year = int(m.group(4)) if m.re.groups >= 4 and m.group(4) else None
             day = _date(now, d, mo, year) if 1 <= mo <= 12 else None
             return day, "date", ""
-        m = s.take(r"\bon\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)\b")
+        m = s.take(r"\bon\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)\b(?!\s+(?:floor|page|anniversary)\b)")
         if m:
             return _date(now, int(m.group(1))), "date", ""
         m = s.take(before + rf"\b(?:(?:on|by|this|next|coming)\s+)*({_DAY})\b(?!'|s\b)"
