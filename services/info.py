@@ -221,10 +221,20 @@ def web_address(text: str) -> str | None:
     return text if parts.scheme.lower() in ("http", "https") and parts.hostname and " " not in parts.netloc else None
 
 
-def whatsapp(phone: str, message: str = "") -> tuple[str, str]:
-    digits = re.sub(r"\D", "", phone).lstrip("0")
-    if len(digits) == 10 and not phone.strip().startswith("+"):
-        digits = "91" + digits  # assume India for 10-digit numbers
+def whatsapp(phone: str, message: str = "", country_code: str = "91") -> tuple[str, str]:
+    """Build a wa.me link. Numbers starting with + or 00 keep their country code.
+    Other numbers always get the default country code when they start with a
+    single trunk 0 or have 10 digits or fewer; longer numbers are kept as they are."""
+    digits = re.sub(r"\D", "", phone)
+    if not phone.strip().startswith("+"):
+        if digits.startswith("00"):
+            digits = digits[2:]
+        else:
+            code = re.sub(r"\D", "", str(country_code or "")).lstrip("0") or "91"
+            trunk = digits.startswith("0")
+            digits = digits.lstrip("0")
+            if trunk or len(digits) <= 10:
+                digits = code + digits
     return f"https://wa.me/{digits}?text={urllib.parse.quote(message)}", "WhatsApp with your message"
 
 

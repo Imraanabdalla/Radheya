@@ -253,6 +253,7 @@ DEFAULT_SETTINGS: dict[str, object] = {
     "default_city": env("DEFAULT_CITY", ""),
     "weather_units": env("WEATHER_UNITS", "metric").lower(),   # metric (°C, km/h) | imperial (°F, mph)
     "news_country": env("NEWS_COUNTRY", "in"),
+    "whatsapp_country_code": env("WHATSAPP_COUNTRY_CODE", "91"),
     "music_dir": env("MUSIC_DIR", str(Path.home() / "Music")),
     "theme": env("THEME", "dark").lower(),
 }
@@ -281,6 +282,7 @@ USER_EDITABLE_SETTINGS = {
     "default_city": "City used for weather when none is said",
     "weather_units": "Weather units: metric (°C, km/h) or imperial (°F, mph)",
     "news_country": "Two-letter country code for headlines, e.g. in, us, gb",
+    "whatsapp_country_code": "Default WhatsApp country calling code, e.g. 91, 1, 44",
     "music_dir": "Folder with your music files",
     "theme": "dark or light",
 }
@@ -347,6 +349,11 @@ def coerce_setting(key: str, value):
         return int(number) if isinstance(base, int) else round(number, 3)
     if key == "assistant_name" and not text:
         raise ValueError("the assistant needs a name")
+    if key == "whatsapp_country_code":
+        code = re.sub(r"\D", "", text)
+        if not 1 <= len(code) <= 3:
+            raise ValueError("enter a calling code with 1 to 3 digits, e.g. 91, 1, 44")
+        return code
     return text
 
 

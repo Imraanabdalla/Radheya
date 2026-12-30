@@ -526,7 +526,7 @@ const showHistory = attempt(async () => {
 });
 
 const LABELS = {
-  assistant_name: "Assistant's name", user_name: 'Your name', default_city: 'Your city', weather_units: 'Weather units', news_country: 'News country', theme: 'Theme',
+  assistant_name: "Assistant's name", user_name: 'Your name', default_city: 'Your city', weather_units: 'Weather units', news_country: 'News country', whatsapp_country_code: 'WhatsApp country code', theme: 'Theme',
   confirm_sensitive: 'Ask before e-mails and deleting', voice_enabled: 'Speak answers', tts_rate: 'Words per minute', max_spoken_chars: 'Read at most (characters)',
   stt_language: 'Language you speak', routing_mode: 'Who decides', fallback_order: 'If one model fails, try', history_turns: 'Messages of context',
 };

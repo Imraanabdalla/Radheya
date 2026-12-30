@@ -19,7 +19,7 @@ from ui.widgets import fill_table, make_table
 GROUPS = (
     ("GENERAL", {
         "assistant_name": "Assistant's name", "user_name": "Your name", "default_city": "Your city",
-        "weather_units": "Weather units", "news_country": "News country", "music_dir": "Music folder", "theme": "Theme",
+        "weather_units": "Weather units", "news_country": "News country", "whatsapp_country_code": "WhatsApp country code", "music_dir": "Music folder", "theme": "Theme",
         "confirm_sensitive": "Ask before e-mails, shutdown and deleting"}),
     ("AI", {
         "routing_mode": "Who decides", "fallback_order": "If one fails, try", "history_turns": "Messages of context"}),
