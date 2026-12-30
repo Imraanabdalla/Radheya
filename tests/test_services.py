@@ -12,7 +12,7 @@ from unittest import mock
 import helpers  # noqa: F401  (must come first)
 from core.memory import Memory
 from core.tools import P, ToolResult, registry
-from services import email_service, files, web
+from services import email_service, files, info, web
 from services.media import MusicPlayer
 from services.speech_output import Speaker, split_sentences
 from services.voice_input import Listener
@@ -62,6 +62,28 @@ class ToolDefinitionTests(unittest.TestCase):
             result = registry.run("os_info", {}, mock.Mock())
         self.assertIsInstance(result, ToolResult)
         self.assertFalse(result.ok)
+
+
+class WikipediaTests(unittest.TestCase):
+    def test_title_is_encoded_as_one_path_segment(self):
+        search = mock.Mock()
+        search.json.return_value = ["AC/DC", ["AC/DC"], [], []]
+        summary = mock.Mock()
+        summary.json.return_value = {"extract": "AC/DC is a band. It formed in Australia."}
+        with mock.patch.object(info.requests, "get", side_effect=[search, summary]) as get:
+            result = info.wikipedia("AC/DC", sentences=1)
+        self.assertEqual(get.call_args.args[0], "https://en.wikipedia.org/api/rest_v1/page/summary/AC%2FDC")
+        self.assertEqual(result, "AC/DC: AC/DC is a band.")
+
+    def test_empty_extract_has_clear_message(self):
+        for data in ({}, {"extract": ""}, {"extract": None}, {"extract": "  "}):
+            with self.subTest(data=data):
+                search = mock.Mock()
+                search.json.return_value = ["AC/DC", ["AC/DC"], [], []]
+                summary = mock.Mock()
+                summary.json.return_value = data
+                with mock.patch.object(info.requests, "get", side_effect=[search, summary]):
+                    self.assertEqual(info.wikipedia("AC/DC"), "Wikipedia has no summary for AC/DC.")
 
 
 class _Site(http.server.BaseHTTPRequestHandler):
