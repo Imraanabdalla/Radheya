@@ -37,7 +37,7 @@ def clean(text: str) -> str:
     t = text.strip()
     t = t.replace("\u2019", "'").replace("\u2018", "'")
     t = FILLER.sub("", t)
-    t = re.sub(r"\s+(please|for me|right now)[.!?]*$", "", t, flags=re.I)
+    t = re.sub(r"[\s,]+(please|for me|right now)[.!?]*$", "", t, flags=re.I)
     return t.strip().rstrip(".!?").strip()
 
 

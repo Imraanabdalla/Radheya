@@ -341,6 +341,10 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(router.match("what\u2019s the time").tool, "current_datetime")
         self.assertEqual(router.match("don\u2019t speak").args, {"action": "mute"})
         self.assertEqual(router.match("what's the time").tool, "current_datetime")
+    def test_please_after_comma(self):
+        self.assertEqual(router.match("volume up, please").args, {"action": "up", "value": None})
+        self.assertEqual(router.match("take a screenshot, please").tool, "take_screenshot")
+        self.assertEqual(router.match("take a note buy milk, bread and eggs").args, {"content": "buy milk, bread and eggs"})
 
 class CoinAndDiceTests(unittest.TestCase):
     def test_flip_coin(self):
