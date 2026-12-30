@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 
 from core.memory import forget_all_requested, matching
 from core.timeparse import (describe, describe_recurrence, duration_text, next_occurrence, parse_duration,
-                            parse_when, start_recurrence)
+                            parse_when, shift_when, start_recurrence)
 from core.tools import P, ToolResult, tool
 from services.email_service import EMAIL_RE
 
@@ -93,6 +93,42 @@ def cancel_reminder(ctx, which: str):
         ctx.memory.update_reminder(r["id"], status="cancelled")
     ctx.emit("data_changed", table="reminders")
     return f"Cancelled '{found[0]['text']}'." if len(found) == 1 else f"Cancelled {len(found)} reminders."
+
+
+@tool("change_reminder", "Move a reminder or alarm to another time (number or words from its text). "
+      "For a repeating reminder the next occurrence moves and all later ones follow it; the repeat stays the same.",
+      {"which": P("string", "Its number or words from its text"),
+       "when": P("string", "New time, e.g. '5 pm', 'tomorrow at 9', 'in 1 hour'"),
+       "delay": P("string", "Time to add instead, e.g. '1 hour' (postpone)")}, ["which"], category="productivity")
+def change_reminder(ctx, which: str, when: str = "", delay: str = ""):
+    rows = ctx.memory.list_reminders()
+    key = str(which).strip().lower().lstrip("#")
+    if key.isdigit():
+        found = [r for r in rows if r["id"] == int(key)]
+    else:
+        found = matching(rows, "text", key)
+    if not found:
+        return f"I found no reminder for '{which}'." if rows else "You have no upcoming reminders."
+    if len(found) > 1:
+        return "Which one should I change? " + "; ".join(f"#{r['id']} {r['text']}" for r in found[:6])
+    r = found[0]
+    now = datetime.now().replace(microsecond=0)
+    current = datetime.fromisoformat(r["due_at"])
+    if delay:
+        secs = parse_duration(delay)
+        if not secs:
+            return f"I didn't understand '{delay}'. Try '1 hour' or '30 minutes'."
+        new = (current if current > now else now) + timedelta(seconds=secs)
+    else:
+        new = shift_when(when, current, now)
+        if not new:
+            return f"I couldn't understand the time '{when}'. Try '5 pm' or 'tomorrow at 9'."
+    if new <= now:
+        return f"That time ({describe(new, now)}) is in the past. When should I remind you instead?"
+    ctx.memory.update_reminder(r["id"], due_at=new.replace(microsecond=0).isoformat(sep=" "))
+    ctx.emit("data_changed", table="reminders")
+    rep = f" ({describe_recurrence(r['recurrence'])})" if r.get("recurrence") else ""
+    return f"Moved reminder #{r['id']} '{r['text']}' to {describe(new, now)}{rep}."
 
 
 @tool("snooze_reminder", "Snooze the reminder that just went off.",

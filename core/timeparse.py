@@ -369,6 +369,32 @@ def parse_when(text: str, now: datetime | None = None) -> tuple[datetime | None,
     return due, recurrence
 
 
+def shift_when(when: str, base: datetime, now: datetime | None = None) -> datetime | None:
+    """New due time for a reminder moved from `base`: a time alone keeps the base's day,
+    a day alone keeps the base's time, and a full date+time replaces both."""
+    now = (now or datetime.now()).replace(microsecond=0)
+    base = base.replace(microsecond=0)
+    text = (when or "").strip()
+    if not text:
+        return None
+    due, _rec = parse_when(text, now)
+    if due is None:
+        return None
+    s = _Scan(text)
+    day, kind, part = _day(s, now)
+    clock = _clock(s)
+    if day is None:
+        return None
+    part_said = bool(part) or bool(re.search(r"\b(morning|afternoon|evening|night|tonight|noon|midday|midnight)\b", text, re.I))
+    if clock and not kind:
+        return base.replace(hour=due.hour, minute=due.minute, second=0)
+    if kind and not clock:
+        if part_said:
+            return due
+        return day.replace(hour=base.hour, minute=base.minute, second=0)
+    return due
+
+
 def strip_time_phrases(text: str) -> str:
     """Remove the time part from 'call mom in 10 minutes' → 'call mom'."""
     _, _, spans = _read(text, datetime.now().replace(microsecond=0))

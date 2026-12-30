@@ -194,6 +194,13 @@ def match(text: str, music_playing: bool = False) -> Route | None:
     if re.fullmatch(r"(what are|show|list|read)( me)?( all)?( my)?( upcoming)? (reminders|alarms|timers)( for today)?|do i have any (reminders|alarms)|"
                     r"what (reminders|alarms|timers) do i have", t):
         return Route("list_reminders", {})
+    m = re.fullmatch(rf"(?:postpone|delay|push back|push) (?:the |my |this )?(?P<which>.+?)(?: (?:reminder|alarm))? by (?P<d>{DURATION})", t)
+    if m:
+        return Route("change_reminder", {"which": m["which"].strip(), "delay": m["d"]})
+    m = (re.fullmatch(r"(?:move|change|reschedule|update|shift) (?:the |my |this )?(?:reminder|alarm) (?:number |#)?(?P<which>\d+|.+?) (?:to|for) (?P<when>.+)", t)
+         or re.fullmatch(r"(?:move|change|reschedule|update|shift) (?:the time of )?(?:the |my |this )?(?P<which>.+?) (?:reminder|alarm) (?:to|for) (?P<when>.+)", t))
+    if m and m["which"].lower() not in _VAGUE | {"text"}:
+        return Route("change_reminder", {"which": m["which"].strip(), "when": m["when"].strip()})
     m = re.fullmatch(r"(?:cancel|delete|remove|stop) (?:the |my )?(?:reminder|alarm)(?: (?:number |#|to |about |for |at )?(.+))?", t)
     if m:
         return Route("cancel_reminder", {"which": m.group(1) or "last"})
