@@ -373,6 +373,18 @@ class ConversationSwitchTests(unittest.TestCase):
         self.assertEqual(self.texts(a, a.memory.conversation_id), [])
         self.assertEqual(self.texts(a, first), [])
 
+    def test_a_request_that_starts_a_new_chat_answers_there(self):
+        # "Start over and ...": the request opens the chat itself, so its answer belongs there.
+        a, _, events = make_assistant(call("new_conversation"), says("Paris."))
+        first = a.memory.conversation_id
+        self.assertEqual(a.handle("start over and tell me the capital of France"), "Paris.")
+        second = a.memory.conversation_id
+        self.assertNotEqual(first, second)
+        self.assertEqual(self.texts(a, second), ["Paris."])
+        self.assertEqual(self.texts(a, first), ["start over and tell me the capital of France"])
+        answer = [d for k, d in events if k == "assistant"][-1]
+        self.assertEqual(answer["conversation_id"], second)
+
     def test_a_question_from_another_chat_is_not_answered_here(self):
         a, _, events, started, release = self.slow_assistant(call("send_email", to="Ritesh", subject="Hi", body="See you"))
         a.memory.upsert_contact("Ritesh", "r@example.com")
