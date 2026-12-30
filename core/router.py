@@ -188,9 +188,10 @@ def match(text: str, music_playing: bool = False) -> Route | None:
         return Route("cancel_reminder", {"which": m.group(1) or "last"})
     if re.fullmatch(r"(cancel|delete|clear|remove) (all )?((of )?(my|the) )?(reminders|alarms|timers)", t):
         return Route("cancel_reminder", {"which": "all"})
-    m = re.fullmatch(r"snooze(?: (?:it|reminder))?(?: for)?(?: (\d+) ?(?:minutes?|mins?))?", t)
+    m = re.fullmatch(rf"snooze(?: (?:it|reminder))?(?: for)?(?: (?P<d>{DURATION}))?", t)
     if m:
-        return Route("snooze_reminder", {"minutes": _num(m.group(1)) or 10})
+        secs = parse_duration(m["d"] or "")
+        return Route("snooze_reminder", {"minutes": max(1, round(secs / 60)) if secs else 10})
 
     # ------------------------------------------------ notes / todos / memory
     m = re.fullmatch(r"(?:take|make|add|save|write) (?:a )?note(?: that| saying|:)? (.+)|note (?:down|that) (.+)", raw, flags=re.I)
