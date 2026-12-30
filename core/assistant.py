@@ -94,6 +94,7 @@ class Assistant:
         self.cancel = threading.Event()             # set = give up the current request
         self._busy = threading.Lock()
         self._conversation_id: int | None = None    # the chat of the request being answered
+        self._turn_thread: threading.Thread | None = None   # the thread answering that request
         self._last_interaction = 0.0
         self._accept_until = 0.0                    # no wake word needed until then
         self._announcements: list[str] = []         # reminders that went off while we were busy
@@ -146,14 +147,22 @@ class Assistant:
     def new_conversation(self) -> None:
         self._set_pending(None)
         self.memory.new_conversation()
+        self._follow_own_switch()
         self.emit("conversation_reset")
 
     def open_conversation(self, conversation_id: int) -> bool:
         self._set_pending(None)
         ok = self.memory.switch_conversation(conversation_id)
         if ok:
+            self._follow_own_switch()
             self.emit("conversation_reset")
         return ok
+
+    def _follow_own_switch(self) -> None:
+        # "Start over and tell me ...": the request itself opened the chat, so its answer goes there.
+        # A switch by the user in the window or the browser runs on another thread and is not followed.
+        if self._turn_thread is threading.current_thread():
+            self._conversation_id = self.memory.conversation_id
 
     # ------------------------------------------------------------------ voice
     def say(self, text: str, interrupt: bool = True, full: bool = False) -> None:
@@ -261,12 +270,14 @@ class Assistant:
         self.emit("user", text=text, source=source, conversation_id=cid)
         with self._busy:                            # one request at a time, in order
             self.cancel.clear()
-            self._conversation_id = cid
+            self._conversation_id, self._turn_thread = cid, threading.current_thread()
             self.emit("thinking", active=True)
             try:
                 reply = self._answer(text, source, cid)
             finally:
+                self._turn_thread = None
                 self.emit("thinking", active=False)
+            cid = self._conversation_id             # a new chat if the request started one
             self.emit("assistant", id=reply.message_id, text=reply.text, image=reply.image, model=reply.model,
                       speak=clean_for_speech(reply.text if reply.speak is None else reply.speak,
                                              0 if reply.full else int(self.setting("max_spoken_chars"))),
@@ -287,6 +298,7 @@ class Assistant:
         except Exception as e:  # noqa: BLE001
             log.exception("Turn failed")
             reply = Reply(f"Sorry, something went wrong: {e}", source=ERROR_SOURCE)
+        cid = self._conversation_id or cid          # the request may have started a new chat
         reply.message_id = self.memory.add_message("assistant", reply.text, reply.source, reply.untrusted,
                                                    conversation_id=cid)
         if reply.message_id is None:
