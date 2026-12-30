@@ -18,6 +18,7 @@ import re
 import urllib.parse
 import xml.etree.ElementTree as ET
 from datetime import datetime
+from zoneinfo import ZoneInfo, available_timezones
 
 import requests
 
@@ -225,6 +226,60 @@ def whatsapp(phone: str, message: str = "") -> tuple[str, str]:
     if len(digits) == 10 and not phone.strip().startswith("+"):
         digits = "91" + digits  # assume India for 10-digit numbers
     return f"https://wa.me/{digits}?text={urllib.parse.quote(message)}", "WhatsApp with your message"
+
+
+_PLACE_ZONES = {
+    "mumbai": "Asia/Kolkata", "delhi": "Asia/Kolkata", "new delhi": "Asia/Kolkata", "bengaluru": "Asia/Kolkata",
+    "bangalore": "Asia/Kolkata", "hyderabad": "Asia/Kolkata", "chennai": "Asia/Kolkata", "kolkata": "Asia/Kolkata",
+    "pune": "Asia/Kolkata", "india": "Asia/Kolkata",
+    "san francisco": "America/Los_Angeles", "los angeles": "America/Los_Angeles", "seattle": "America/Los_Angeles",
+    "new york": "America/New_York", "washington": "America/New_York", "boston": "America/New_York",
+    "chicago": "America/Chicago", "toronto": "America/Toronto", "vancouver": "America/Vancouver",
+    "mexico city": "America/Mexico_City", "sao paulo": "America/Sao_Paulo",
+    "london": "Europe/London", "paris": "Europe/Paris", "berlin": "Europe/Berlin", "madrid": "Europe/Madrid",
+    "rome": "Europe/Rome", "amsterdam": "Europe/Amsterdam", "moscow": "Europe/Moscow",
+    "dubai": "Asia/Dubai", "singapore": "Asia/Singapore", "hong kong": "Asia/Hong_Kong", "tokyo": "Asia/Tokyo",
+    "seoul": "Asia/Seoul", "sydney": "Australia/Sydney", "melbourne": "Australia/Melbourne",
+    "auckland": "Pacific/Auckland", "cairo": "Africa/Cairo", "johannesburg": "Africa/Johannesburg",
+    "lagos": "Africa/Lagos",
+}
+_CITY_ZONES: dict[str, str] | None = None
+
+
+def _zone_for(place: str) -> str | None:
+    """Find a time zone for a city, country, alias or IANA name. None when unsure."""
+    global _CITY_ZONES
+    key = re.sub(r"\s+", " ", (place or "").strip().lower())
+    if not key:
+        return None
+    if key in _PLACE_ZONES:
+        return _PLACE_ZONES[key]
+    zones = sorted(available_timezones())
+    for zone in zones:
+        if zone.lower() == key:
+            return zone
+    if _CITY_ZONES is None:
+        _CITY_ZONES = {}
+        for zone in zones:
+            city = zone.rsplit("/", 1)[-1].replace("_", " ").lower()
+            _CITY_ZONES.setdefault(city, zone)
+    return _CITY_ZONES.get(key)
+
+
+def world_time(place: str, now: datetime | None = None) -> str:
+    """Current time and weekday in another place. 'now' is the local reference time (for tests)."""
+    zone = _zone_for(place)
+    if not zone:
+        return f"I don't know the time zone for {place or 'that place'}."
+    local = now if now is not None else datetime.now().astimezone()
+    if local.tzinfo is None:
+        local = local.astimezone()
+    there = local.astimezone(ZoneInfo(zone))
+    day_delta = (there.date() - local.date()).days
+    day_note = " It's already tomorrow there." if day_delta > 0 else " It's still yesterday there." if day_delta < 0 else ""
+    label = zone.rsplit("/", 1)[-1].replace("_", " ") if "/" in (place or "") else (place or "").strip().title()
+    return (f"It's {there.strftime('%I:%M %p').lstrip('0')} on {there.strftime('%A, %d %B %Y')} "
+            f"in {label}.{day_note}")
 
 
 # ----------------------------------------------------------- knowledge APIs
