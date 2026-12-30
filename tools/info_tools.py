@@ -141,6 +141,6 @@ def whatsapp_message(ctx, to: str, message: str = ""):
         if not found or not found[0].get("phone"):
             return f"I don't have a phone number for {to}. Say 'add contact {to} with phone 98xxxxxxxx'."
         phone = found[0]["phone"]
-    result = show(ctx, *info.whatsapp(phone, message))
+    result = show(ctx, *info.whatsapp(phone, message, ctx.setting("whatsapp_country_code")))
     result.text += " Press send in WhatsApp when it looks right."
     return result

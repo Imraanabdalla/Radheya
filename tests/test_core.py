@@ -472,6 +472,36 @@ class WorldTimeTests(unittest.TestCase):
         self.assertIsNone(router.match("time in Germany"))
         self.assertIn("London", registry.tools["world_time"].func(None, "London"))
 
+class WhatsAppCountryCodeTests(unittest.TestCase):
+    def test_numbers_without_country_code_use_the_default(self):
+        self.assertTrue(info.whatsapp("98765 43210", "hi")[0].startswith("https://wa.me/919876543210?"))
+        self.assertTrue(info.whatsapp("415 555 2671", "hi", "1")[0].startswith("https://wa.me/14155552671?"))
+        self.assertTrue(info.whatsapp("07911 123456", "hi", "44")[0].startswith("https://wa.me/447911123456?"))
+
+    def test_leading_zero_and_existing_country_code(self):
+        self.assertTrue(info.whatsapp("0 415 555 2671", "hi", "+1")[0].startswith("https://wa.me/14155552671?"))
+        self.assertTrue(info.whatsapp("+44 7911 123456", "hi", "91")[0].startswith("https://wa.me/447911123456?"))
+        self.assertTrue(info.whatsapp("91 98765 43210", "", "91")[0].startswith("https://wa.me/919876543210?"))
+
+    def test_numbers_that_include_a_country_code_are_kept(self):
+        self.assertTrue(info.whatsapp("44 7911 123456", "hi", "91")[0].startswith("https://wa.me/447911123456?"))
+        self.assertTrue(info.whatsapp("0044 7911 123456", "hi", "91")[0].startswith("https://wa.me/447911123456?"))
+        self.assertTrue(info.whatsapp("1 415 555 2671", "hi", "91")[0].startswith("https://wa.me/14155552671?"))
+        self.assertTrue(info.whatsapp("0091 98765 43210", "hi", "1")[0].startswith("https://wa.me/919876543210?"))
+
+    def test_short_numbers_always_get_the_default_code(self):
+        self.assertTrue(info.whatsapp("9123456789", "hi", "91")[0].startswith("https://wa.me/919123456789?"))
+        self.assertTrue(info.whatsapp("0151 23456789", "hi", "49")[0].startswith("https://wa.me/4915123456789?"))
+
+    def test_setting_is_validated(self):
+        from config.settings import coerce_setting
+        self.assertEqual(coerce_setting("whatsapp_country_code", "+44"), "44")
+        self.assertEqual(coerce_setting("whatsapp_country_code", "91"), "91")
+        with self.assertRaises(ValueError):
+            coerce_setting("whatsapp_country_code", "abc")
+        with self.assertRaises(ValueError):
+            coerce_setting("whatsapp_country_code", "1234")
+
 class CoinAndDiceTests(unittest.TestCase):
     def test_flip_coin(self):
         for side in ("heads", "tails"):
