@@ -380,6 +380,12 @@ def match(text: str, music_playing: bool = False) -> Route | None:
             return Route("open_app", {"name": m.group(1)})
 
     # ------------------------------------------------ information
+    m = re.fullmatch(r"(?:what time is it|what(?:'s| is) the time|time|current time)(?: right now| now)? in (.+?)(?: right now| now)?", t)
+    if m:
+        from services.info import _zone_for
+        place = m.group(1).strip()
+        if _zone_for(place):
+            return Route("world_time", {"place": place})
     if re.fullmatch(r"(what('s| is) the )?time( is it)?( now)?|what time is it|tell me the time|(what('s| is) )?(the )?(today'?s )?date( today)?|what day is (it|today)( today)?|today'?s date", t):
         return Route("current_datetime", {})
     if re.fullmatch(r"(flip|toss)( a)? coin", t):

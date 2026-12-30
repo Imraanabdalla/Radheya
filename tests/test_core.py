@@ -1,7 +1,7 @@
 """Understanding language and storing things: times, commands, short answers, maths, the database."""
 
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 import helpers  # noqa: F401  (must come first)
@@ -442,6 +442,35 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(router.match("stop my timer").args, {"which": "timer"})
         self.assertEqual(router.match("cancel timer").args, {"which": "timer"})
         self.assertEqual(router.match("cancel the pasta timer").tool, "cancel_reminder")
+
+
+class WorldTimeTests(unittest.TestCase):
+    ist = timezone(timedelta(hours=5, minutes=30))
+
+    def test_winter_and_summer_time(self):
+        self.assertEqual(info.world_time("London", datetime(2026, 1, 15, 12, 0, tzinfo=self.ist)),
+                         "It's 6:30 AM on Thursday, 15 January 2026 in London.")
+        self.assertEqual(info.world_time("London", datetime(2026, 7, 15, 12, 0, tzinfo=self.ist)),
+                         "It's 7:30 AM on Wednesday, 15 July 2026 in London.")
+
+    def test_tomorrow_yesterday_and_unknown_place(self):
+        self.assertIn("tomorrow", info.world_time("Tokyo", datetime(2026, 1, 15, 23, 30, tzinfo=self.ist)))
+        self.assertIn("yesterday", info.world_time("San Francisco", datetime(2026, 1, 15, 1, 0, tzinfo=self.ist)))
+        self.assertEqual(info.world_time("Atlantis", datetime(2026, 1, 15, 12, 0, tzinfo=self.ist)),
+                         "I don't know the time zone for Atlantis.")
+        self.assertIn("in Mumbai", info.world_time("Mumbai", datetime(2026, 1, 15, 12, 0, tzinfo=self.ist)))
+        self.assertTrue(info.world_time("Asia/Tokyo", datetime(2026, 1, 15, 12, 0, tzinfo=self.ist)).startswith("It's "))
+
+    def test_router_and_tool(self):
+        for text, place in (("what time is it in London", "london"), ("time in New York", "new york")):
+            route = router.match(text)
+            self.assertIsNotNone(route, text)
+            self.assertEqual((route.tool, route.args), ("world_time", {"place": place}))
+            self.assertIsNotNone(registry.clean_args(registry.tools[route.tool], route.args), text)
+        self.assertEqual(router.match("what time is it").tool, "current_datetime")
+        self.assertIsNone(router.match("what time is it in 3 hours"))
+        self.assertIsNone(router.match("time in Germany"))
+        self.assertIn("London", registry.tools["world_time"].func(None, "London"))
 
 class CoinAndDiceTests(unittest.TestCase):
     def test_flip_coin(self):

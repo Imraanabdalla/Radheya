@@ -24,6 +24,12 @@ def current_datetime(ctx):
     return f"It's {now.strftime('%I:%M %p').lstrip('0')} on {now.strftime('%A, %d %B %Y')}."
 
 
+@tool("world_time", "Current time and weekday in a city, country or time zone, e.g. 'London' or 'Asia/Tokyo'.",
+      {"place": P("string", "City, country or time zone")}, ["place"], category="info")
+def world_time(ctx, place: str):
+    return info.world_time(place)
+
+
 @tool("flip_coin", "Flip a coin and return the result.", category="info")
 def flip_coin(ctx):
     result = random.choice(["heads", "tails"])
