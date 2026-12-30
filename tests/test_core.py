@@ -304,6 +304,11 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(args("next", playing=True), {"action": "next"})           # only while a song is loaded
 
 
+    def test_please_after_comma(self):
+        self.assertEqual(router.match("volume up, please").args, {"action": "up", "value": None})
+        self.assertEqual(router.match("take a screenshot, please").tool, "take_screenshot")
+        self.assertEqual(router.match("take a note buy milk, bread and eggs").args, {"content": "buy milk, bread and eggs"})
+
 class CoinAndDiceTests(unittest.TestCase):
     def test_flip_coin(self):
         for side in ("heads", "tails"):

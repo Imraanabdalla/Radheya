@@ -36,7 +36,7 @@ class Route:
 def clean(text: str) -> str:
     t = text.strip()
     t = FILLER.sub("", t)
-    t = re.sub(r"\s+(please|for me|right now)[.!?]*$", "", t, flags=re.I)
+    t = re.sub(r"[\s,]+(please|for me|right now)[.!?]*$", "", t, flags=re.I)
     return t.strip().rstrip(".!?").strip()
 
 
