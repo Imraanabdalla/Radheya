@@ -139,6 +139,20 @@ class RouterTests(unittest.TestCase):
         self.assertIsNone(router.match("convert -40 usd to inr"))
         self.assertIsNone(router.match("convert minus -40 c to f"))
 
+    def test_currency_sign_after_the_amount(self):
+        for text, sign, target in (("100€ to inr", "€", "inr"), ("100 € to usd", "€", "usd"),
+                                   ("100$ to inr", "$", "inr"), ("100 $ to usd", "$", "usd"),
+                                   ("100£ to inr", "£", "inr"), ("100₹ to usd", "₹", "usd"),
+                                   ("€100 to inr", "€", "inr")):
+            with self.subTest(text=text):
+                route = router.match(text)
+                self.assertIsNotNone(route)
+                self.assertEqual(route.tool, "convert_currency")
+                self.assertEqual(route.args, {"amount": 100.0, "from_currency": sign, "to_currency": target})
+                self.assertIsNotNone(registry.clean_args(registry.tools[route.tool], route.args))
+        self.assertEqual(router.match("10 lbs to kgs").tool, "convert_units")
+        self.assertIsNone(router.match("100€ to kg"))
+
     def test_time_unit_routes(self):
         for text, args in (
             ("convert 3 hours to minutes", {"value": 3.0, "from_unit": "hours", "to_unit": "minutes"}),
