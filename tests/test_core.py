@@ -271,6 +271,28 @@ class RouterTests(unittest.TestCase):
                 self.assertEqual(script.requests, [])
                 self.assertEqual(len(a.memory.list_notes()), 4)  # read-only
 
+    def test_open_with_an_article_prefers_the_ai(self):
+        for text, name in (("open a new tab", "new tab"), ("open a bank account", "bank account"),
+                           ("launch a browser", "browser")):
+            with self.subTest(text=text):
+                route = router.match(text)
+                self.assertIsNotNone(route)
+                self.assertEqual((route.tool, route.args), ("open_app", {"name": name}))
+                self.assertTrue(route.llm_preferred)
+        for text, name in (("open notepad", "notepad"), ("open the calculator", "calculator"),
+                           ("open resume.pdf", "resume.pdf")):
+            with self.subTest(text=text):
+                route = router.match(text)
+                self.assertEqual((route.tool, route.args), ("open_app", {"name": name}))
+                self.assertFalse(route.llm_preferred)
+
+    def test_open_with_an_article_still_works_without_ai(self):
+        a, script, events = helpers.make_assistant(mode="rules")
+        with helpers.Recorder("open_app") as r:
+            a.handle("open a calculator")
+        self.assertEqual(r.calls, [("open_app", {"name": "calculator"})])
+        self.assertEqual(script.requests, [])
+
     def test_ai_needed(self):
         for text in ("tell me a joke", "open notepad and type hello", "explain quantum computing"):
             self.assertIsNone(router.match(text), text)
