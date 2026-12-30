@@ -113,6 +113,13 @@ class ChatTests(WindowCase):
         self.assertNotIn("One", w.chat.toPlainText())
 
 
+    def test_answer_of_a_request_that_starts_a_new_chat_is_shown(self):
+        a, w, _ = self.open(call("new_conversation"), says("Paris."))
+        w.prompt.setText("start over and tell me the capital of France")
+        QTest.keyClick(w.prompt, Qt.Key_Return)
+        self.wait(lambda: not a.is_busy and not w._thinking and "Paris." in w.chat.toPlainText())
+        self.assertIn("Paris.", w.chat.toPlainText())
+
     def test_late_answer_is_not_shown_in_another_chat(self):
         a, w, _ = self.open()
         started, release = threading.Event(), threading.Event()
