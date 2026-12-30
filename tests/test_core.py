@@ -304,6 +304,13 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(args("next", playing=True), {"action": "next"})           # only while a song is loaded
 
 
+    def test_cancel_named_timer(self):
+        self.assertEqual(router.match("cancel the pasta timer").args, {"which": "pasta"})
+        self.assertEqual(router.match("cancel the timer").args, {"which": "timer"})
+        self.assertEqual(router.match("stop my timer").args, {"which": "timer"})
+        self.assertEqual(router.match("cancel timer").args, {"which": "timer"})
+        self.assertEqual(router.match("cancel the pasta timer").tool, "cancel_reminder")
+
 class CoinAndDiceTests(unittest.TestCase):
     def test_flip_coin(self):
         for side in ("heads", "tails"):
