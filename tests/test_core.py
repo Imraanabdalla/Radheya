@@ -304,6 +304,11 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(args("next", playing=True), {"action": "next"})           # only while a song is loaded
 
 
+    def test_curly_apostrophes(self):
+        self.assertEqual(router.match("what\u2019s the time").tool, "current_datetime")
+        self.assertEqual(router.match("don\u2019t speak").args, {"action": "mute"})
+        self.assertEqual(router.match("what's the time").tool, "current_datetime")
+
 class CoinAndDiceTests(unittest.TestCase):
     def test_flip_coin(self):
         for side in ("heads", "tails"):
