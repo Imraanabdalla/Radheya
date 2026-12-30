@@ -508,9 +508,17 @@ class ReminderTests(unittest.TestCase):
         self.assertIn("Moved reminder", a.handle("move the dentist reminder to tomorrow evening"))
         due = datetime.fromisoformat(a.memory.list_reminders()[0]["due_at"])
         self.assertEqual((due.date(), due.hour), ((datetime.now() + timedelta(days=1)).date(), 18))
-        self.assertIn("Moved reminder", a.handle("move the dentist reminder to tonight"))
-        due = datetime.fromisoformat(a.memory.list_reminders()[0]["due_at"])
-        self.assertGreaterEqual((due.date(), due.hour), (datetime.now().date(), 18))
+        # "tonight" is checked at a fixed time so the test does not fail near midnight
+        class _FixedNow(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return datetime(2026, 1, 15, 12, 0)
+        a2, _, _ = make_assistant(mode="rules")
+        a2.memory.add_reminder("Dentist appointment", datetime(2026, 1, 17, 10, 0))
+        with mock.patch("tools.productivity_tools.datetime", _FixedNow):
+            self.assertIn("Moved reminder", a2.handle("move the dentist reminder to tonight"))
+            due = datetime.fromisoformat(a2.memory.list_reminders()[0]["due_at"])
+            self.assertEqual((due.date(), due.hour), (datetime(2026, 1, 15).date(), 20))
         self.assertNotEqual(a.handle("change reminder text to buy bread") , "Moved reminder")
 
     def test_postpone_reminder_and_keep_repeat(self):
@@ -537,6 +545,21 @@ class ReminderTests(unittest.TestCase):
         a.memory.add_reminder("Dentist checkup", base)
         self.assertIn("Which one", a.handle("move my dentist reminder to 5 pm"))
         self.assertEqual(len(a.memory.list_reminders()), 2)
+
+    def test_change_reminder_everyday_phrases(self):
+        a, _, _ = make_assistant(mode="rules")
+        base = datetime.now().replace(hour=10, minute=0, second=0, microsecond=0) + timedelta(days=2)
+        a.memory.add_reminder("Meeting", base)
+        self.assertIn("Moved reminder", a.handle("postpone reminder 1 by 1 hour"))
+        self.assertEqual(a.memory.list_reminders()[0]["due_at"], base.replace(hour=11).isoformat(sep=" "))
+        self.assertIn("Moved reminder", a.handle("move the reminder to 5 pm"))
+        self.assertEqual(a.memory.list_reminders()[0]["due_at"], base.replace(hour=17).isoformat(sep=" "))
+        self.assertIn("Moved reminder", a.handle("change my alarm to 7 am"))
+        self.assertEqual(a.memory.list_reminders()[0]["due_at"], base.replace(hour=7).isoformat(sep=" "))
+        a.memory.add_reminder("Second", base)
+        self.assertIn("Which one", a.handle("move the reminder to 5 pm"))
+        self.assertNotIn("Moved reminder", a.handle("push the deadline by 2 days"))
+        self.assertNotIn("Moved reminder", a.handle("change alarm sound to bells"))
 
     def test_cancel_asks_when_unclear(self):
         a, _, _ = make_assistant(mode="rules")

@@ -103,7 +103,9 @@ def cancel_reminder(ctx, which: str):
 def change_reminder(ctx, which: str, when: str = "", delay: str = ""):
     rows = ctx.memory.list_reminders()
     key = str(which).strip().lower().lstrip("#")
-    if key.isdigit():
+    if key in ("", "the", "my", "this"):
+        found = rows[:1] if len(rows) == 1 else rows
+    elif key.isdigit():
         found = [r for r in rows if r["id"] == int(key)]
     else:
         found = matching(rows, "text", key)
