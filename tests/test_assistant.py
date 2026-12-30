@@ -4,6 +4,7 @@ import tempfile
 import threading
 import time
 import unittest
+from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
@@ -421,6 +422,25 @@ class MatchingTests(unittest.TestCase):
 
 
 class ReminderTests(unittest.TestCase):
+    def test_first_date_with_explicit_repeat(self):
+        cases = [
+            ("2027-01-02", "weekdays", "2027-01-04", "weekdays"),  # Saturday to Monday
+            ("2027-01-03", "weekdays", "2027-01-04", "weekdays"),  # Sunday to Monday
+            ("2027-01-01", "weekdays", "2027-01-01", "weekdays"),  # Friday stays Friday
+            ("2027-01-02", "daily", "2027-01-02", "daily"),
+            ("2027-01-31", "monthly", "2027-01-31", "monthly:31"),
+        ]
+        for day, repeat, expected, recurrence in cases:
+            with self.subTest(day=day, repeat=repeat):
+                reminder = call("set_reminder", text="standup", when=f"{day} 09:15", repeat=repeat)
+                a, _, _ = make_assistant(reminder, says("Done."))
+                with mock.patch("tools.productivity_tools.datetime") as clock:
+                    clock.now.return_value = datetime(2026, 12, 31, 12)
+                    a.handle("schedule standup")
+                row, = a.memory.list_reminders()
+                self.assertEqual(row["due_at"], f"{expected} 09:15:00")
+                self.assertEqual(row["recurrence"], recurrence)
+
     def test_reminder_and_snooze(self):
         a, _, events = make_assistant(mode="rules")
         a.handle("remind me to call mom in 10 minutes")

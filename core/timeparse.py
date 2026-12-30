@@ -329,7 +329,7 @@ def _read(text: str, now: datetime) -> tuple[datetime | None, str, list[tuple[in
         elif not kind:
             due += timedelta(days=1)
     if due and recurrence:
-        due = _first_match(due, recurrence)
+        due, recurrence = start_recurrence(due, recurrence)
     return due, recurrence if due else "", s.spans
 
 
@@ -403,6 +403,12 @@ def _first_match(due: datetime, recurrence: str) -> datetime:
     while allowed and due.weekday() not in allowed:
         due += timedelta(days=1)
     return due
+
+
+def start_recurrence(due: datetime, recurrence: str) -> tuple[datetime, str]:
+    """Choose the first allowed date and remember the intended day for shorter months."""
+    due = _first_match(due, recurrence)
+    return due, recurrence_for_date(due, recurrence)
 
 
 def next_occurrence(due: datetime, recurrence: str, now: datetime | None = None) -> datetime | None:
