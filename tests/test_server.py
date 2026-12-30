@@ -337,6 +337,14 @@ class ConversationTests(ServerCase):
 
 
 class DataTests(ServerCase):
+    def test_failed_reminder_is_visible_and_can_be_dismissed(self):
+        self.serve()
+        rid = self.a.memory.add_reminder("test", datetime.now() + timedelta(hours=2))
+        self.a.memory.update_reminder(rid, status="failed")
+        row, = self.get("/api/data/reminders").json()
+        self.assertEqual(row["status"], "failed")
+        self.assertEqual(self.http.delete(self.url + f"/api/data/reminders/{rid}").json(), [])
+
     def test_lists(self):
         self.serve()
         row = self.post("/api/data/todos", {"text": "Buy milk"}).json()[0]

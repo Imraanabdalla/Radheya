@@ -683,7 +683,7 @@ class MainWindow(QMainWindow):
         self._refreshers[self.tabs.currentIndex()]()
 
     def refresh_reminders(self):
-        rows = self.a.memory.list_reminders(include_done=self.rem_show_done.isChecked())
+        rows = self.a.memory.list_reminders(include_done=self.rem_show_done.isChecked(), include_failed=True)
         fill_table(self.rem_table, [
             [r["id"], r["text"], describe(datetime.fromisoformat(r["due_at"])), describe_recurrence(r["recurrence"]) or "—", r["status"]]
             for r in rows], [r["id"] for r in rows])

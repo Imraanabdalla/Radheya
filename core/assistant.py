@@ -100,7 +100,8 @@ class Assistant:
         self.apps = AppService(self.memory, open_url=self.open_url)
         self.music = MusicPlayer(self.setting)
         self.email = EmailService(self.memory)
-        self.scheduler = ReminderScheduler(self.memory, self._on_reminder)
+        self.scheduler = ReminderScheduler(self.memory, self._on_reminder,
+                                           on_failed=lambda: self.emit("data_changed", table="reminders"))
         self.speaker = Speaker(self.setting, on_state=lambda speaking: self.emit("speaking", active=speaking),
                                on_error=lambda text: self.emit("error", text=text))
         self.listener = Listener(self.setting, on_text=self._on_voice_text, on_state=self._on_listen_state,
@@ -558,10 +559,13 @@ Current local time: {datetime.now():%A %d %B %Y, %H:%M} (use it to turn relative
                 f"Current time {datetime.now():%A %d %B %Y %H:%M}. Answer clearly and concisely.")
 
     # -------------------------------------------------------------- reminders
-    def _on_reminder(self, r: dict, missed: bool) -> None:
+    def _on_reminder(self, r: dict, missed: bool) -> Callable[[], None]:
         when = f" (missed at {r['due_at'][11:16]})" if missed else ""
         text = f"⏰ Reminder: {r['text']}{when}"
         message_id = self.memory.add_message("assistant", text, "reminder")
+        return lambda: self._announce_reminder(r, missed, message_id, text)
+
+    def _announce_reminder(self, r: dict, missed: bool, message_id: int, text: str) -> None:
         self.emit("reminder", id=message_id, text=text, reminder=r, missed=missed)
         self.emit("data_changed", table="reminders")
         spoken = f"Reminder: {r['text']}. Say snooze to be reminded again in 10 minutes."

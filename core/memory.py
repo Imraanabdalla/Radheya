@@ -9,6 +9,7 @@ import json
 import re
 import sqlite3
 import threading
+from contextlib import contextmanager
 from datetime import datetime
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -52,9 +53,11 @@ CREATE TABLE IF NOT EXISTS reminders (
     text TEXT NOT NULL,
     due_at TEXT NOT NULL,               -- ISO local time
     recurrence TEXT DEFAULT '',         -- '', daily, weekly, hourly, weekdays, every:<seconds>
-    status TEXT DEFAULT 'pending',      -- pending | done | cancelled
+    status TEXT DEFAULT 'pending',      -- pending | done | cancelled | failed
     created_at TEXT NOT NULL,
-    last_fired_at TEXT DEFAULT ''
+    last_fired_at TEXT DEFAULT '',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    retry_at TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS notes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -154,17 +157,25 @@ class Memory:
                 self._conn.execute("PRAGMA journal_mode = WAL")
                 self._conn.execute("PRAGMA synchronous = NORMAL")
             self._conn.executescript(SCHEMA)
-            if "untrusted" not in {row["name"] for row in self._conn.execute("PRAGMA table_info(messages)")}:      # made by 2.2.0 or older
-                self._conn.execute("ALTER TABLE messages ADD COLUMN untrusted INTEGER DEFAULT 0")
-            self._conn.commit()
+            # Two copies may open the same old database at once.
+            with self._conn:
+                self._conn.execute("BEGIN IMMEDIATE")
+                if "untrusted" not in {row["name"] for row in self._conn.execute("PRAGMA table_info(messages)")}:      # made by 2.2.0 or older
+                    self._conn.execute("ALTER TABLE messages ADD COLUMN untrusted INTEGER DEFAULT 0")
+                columns = {row["name"] for row in self._conn.execute("PRAGMA table_info(reminders)")}
+                if "attempts" not in columns:
+                    self._conn.execute("ALTER TABLE reminders ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0")
+                if "retry_at" not in columns:
+                    self._conn.execute("ALTER TABLE reminders ADD COLUMN retry_at TEXT NOT NULL DEFAULT ''")
         self._conversation_id: int | None = None
 
     # ------------------------------------------------------------------ core
     def execute(self, sql: str, params: tuple = ()) -> sqlite3.Cursor:
         with self._lock:
-            cur = self._conn.execute(sql, params)
-            self._conn.commit()
-            return cur
+            if self._conn.in_transaction:  # a reminder and its chat message commit together
+                return self._conn.execute(sql, params)
+            with self._conn:
+                return self._conn.execute(sql, params)
 
     def query(self, sql: str, params: tuple = ()) -> list[dict]:
         with self._lock:
@@ -385,37 +396,76 @@ class Memory:
             (text, due_at.replace(microsecond=0).isoformat(sep=" "), recurrence, now_iso()),
         ).lastrowid
 
-    def list_reminders(self, include_done: bool = False) -> list[dict]:
+    def list_reminders(self, include_done: bool = False, *, include_failed: bool = False) -> list[dict]:
         sql = "SELECT * FROM reminders"
         if not include_done:
-            sql += " WHERE status = 'pending'"
+            sql += " WHERE status IN ('pending', 'failed')" if include_failed else " WHERE status = 'pending'"
         return self.query(sql + " ORDER BY due_at")
 
     def due_reminders(self, now: datetime) -> list[dict]:
+        stamp = now.isoformat(sep=" ")
         return self.query(
-            "SELECT * FROM reminders WHERE status = 'pending' AND due_at <= ? ORDER BY due_at",
-            (now.replace(microsecond=0).isoformat(sep=" "),),
+            "SELECT * FROM reminders WHERE status = 'pending' AND due_at <= ? AND retry_at <= ? ORDER BY due_at",
+            (stamp, stamp),
         )
 
     def update_reminder(self, rid: int, **fields) -> None:
         if not fields:
             return
+        if "due_at" in fields or fields.get("status") == "done":
+            fields.update(attempts=0, retry_at="")
         cols = ", ".join(f"{k} = ?" for k in fields)
         self.execute(f"UPDATE reminders SET {cols} WHERE id = ?", (*fields.values(), rid))
 
-    def claim_reminder(self, row: dict, **fields) -> bool:
-        """Like update_reminder, but False if another running copy of the app was faster."""
-        sets = ", ".join(f"{k} = ?" for k in fields)
-        return bool(self.execute(f"UPDATE reminders SET {sets} WHERE id = ? AND due_at = ? AND status = 'pending'",
-                                 (*fields.values(), row["id"], row["due_at"])).rowcount)
+    @contextmanager
+    def claim_reminder(self, row: dict, *, retry_at: str, next_due: str):
+        """Only do database work here. A crash rolls back both the claim and the chat message."""
+        failure = None
+        with self._lock:
+            previous = self._conversation_id
+            try:
+                with self._conn:
+                    claimed = self._conn.execute(
+                        "UPDATE reminders SET attempts = attempts + 1 WHERE id = ? AND due_at = ? "
+                        "AND status = 'pending' AND attempts = ? AND retry_at = ?",
+                        (row["id"], row["due_at"], row["attempts"], row["retry_at"]),
+                    )
+                    if not claimed.rowcount:
+                        yield False
+                        return
+                    # Keep the attempt count if saving the message fails. Another scheduler
+                    # cannot take over between undoing the message and recording the retry.
+                    self._conn.execute("SAVEPOINT delivery")
+                    try:
+                        yield True
+                    except Exception as exc:
+                        self._conn.execute("ROLLBACK TO delivery")
+                        self._failed_attempt(row["id"], retry_at, next_due)
+                        failure = exc
+                if failure is not None:
+                    raise failure
+            except BaseException:
+                self._conversation_id = previous  # creating the first conversation may have rolled back
+                raise
+
+    def _failed_attempt(self, rid: int, retry_at: str, next_due: str) -> None:
+        if retry_at:
+            self.update_reminder(rid, retry_at=retry_at)
+        elif next_due:
+            # Keep the original id for the series. Only this occurrence failed.
+            self.execute("INSERT INTO reminders(text, due_at, status, created_at, attempts) "
+                         "SELECT text, due_at, 'failed', created_at, attempts FROM reminders WHERE id = ?", (rid,))
+            self.update_reminder(rid, due_at=next_due)
+        else:
+            self.update_reminder(rid, status="failed", retry_at="")
 
     def cancel_reminder(self, rid_or_text: str | int) -> int:
         if isinstance(rid_or_text, int) or str(rid_or_text).isdigit():
             return self.execute(
-                "UPDATE reminders SET status = 'cancelled' WHERE id = ? AND status = 'pending'", (int(rid_or_text),)
+                "UPDATE reminders SET status = 'cancelled' WHERE id = ? AND status IN ('pending', 'failed')", (int(rid_or_text),)
             ).rowcount
         if str(rid_or_text).strip().lower() in ("all", "everything", "all reminders"):
-            return self.execute("UPDATE reminders SET status = 'cancelled' WHERE status = 'pending'").rowcount
+            return self.execute("UPDATE reminders SET status = 'cancelled' WHERE status IN ('pending', 'failed')").rowcount
         found = matching(self.list_reminders(), "text", str(rid_or_text))
         for row in found:
             self.update_reminder(row["id"], status="cancelled")

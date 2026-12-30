@@ -23,6 +23,12 @@ The setting `routing_mode` changes steps 3 and 4:
 
 A route with `llm_preferred=True` goes to the AI when one is available, because the AI words it better. An e-mail is an example.
 
+## When is a reminder delivered?
+
+The scheduler saves the chat message and completes the reminder (or moves it to its next date) in one SQLite transaction. If the app stops before the commit, the reminder is still due. Notifications and speech run afterwards, so a speaker failure cannot add a second copy to the chat.
+
+If saving the message fails, the scheduler retries after 5 seconds and then after another 15 seconds. The retry time survives a restart. After three failed attempts the reminders list shows the failed occurrence until you dismiss it. A repeating reminder keeps its original schedule for the next occurrence.
+
 ## When does Radheya ask first?
 
 Tools carry flags. They are described at the top of [`core/tools.py`](../core/tools.py).

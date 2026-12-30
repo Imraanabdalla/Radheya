@@ -199,6 +199,17 @@ class SettingsTests(WindowCase):
 
 
 class DataTests(WindowCase):
+    def test_failed_reminder_is_visible_and_can_be_dismissed(self):
+        a, w, _ = self.open()
+        rid = a.memory.add_reminder("test", datetime.now() + timedelta(hours=2))
+        a.memory.update_reminder(rid, status="failed")
+        w.tabs.setCurrentIndex(1)
+        self.assertEqual(w.rem_table.rowCount(), 1)
+        self.assertEqual(w.rem_table.item(0, 4).text(), "failed")
+        w.rem_table.selectRow(0)
+        w.cancel_selected_reminder()
+        self.assertEqual(w.rem_table.rowCount(), 0)
+
     def test_lists(self):
         a, w, _ = self.open()
         a.memory.add_reminder("Call mom", datetime.now() + timedelta(hours=2), "daily")
