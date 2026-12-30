@@ -449,6 +449,29 @@ class ReminderTests(unittest.TestCase):
         self.assertEqual([r["text"] for r in a.memory.list_reminders()], ["Call mom"])
 
 
+class ListNotesTests(unittest.TestCase):
+    def test_all_notes_fit_without_older_line(self):
+        a, _, _ = make_assistant(mode="rules")
+        for i in range(15):
+            a.memory.add_note(f"note number {i + 1}")
+        reply = a.handle("show my notes")
+        self.assertIn("Your notes:", reply)
+        self.assertIn("note number 15", reply)
+        self.assertIn("note number 1", reply)
+        self.assertNotIn("older notes", reply)
+
+    def test_older_notes_are_counted(self):
+        a, _, _ = make_assistant(mode="rules")
+        for i in range(20):
+            a.memory.add_note(f"note number {i + 1}")
+        reply = a.handle("show my notes")
+        self.assertIn("5 older notes are not shown. Search for a word to find them.", reply)
+        self.assertIn("15 of 20 shown", reply)
+        self.assertIn("note number 20", reply)
+        self.assertIn("note number 6", reply)
+        self.assertNotIn("note number 5\n", reply)
+
+
 class VoiceTests(unittest.TestCase):
     """What the microphone hears while and after the assistant speaks."""
 
