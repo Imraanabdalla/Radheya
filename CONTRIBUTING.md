@@ -61,6 +61,8 @@ The Windows desktop and Linux web actions upload their reports separately: diffe
 | `services/` | Speech, apps, files, e-mail, media and system functions |
 | `ui/` and `server/` | Desktop window and web version |
 
+[How Radheya works](docs/how-it-works.md) follows a message through the code and shows which file to open for which change.
+
 A new action is the easiest first contribution. The README shows [how to add one in 10 lines](README.md#add-your-own-command-in-10-lines).
 
 ## Pull requests

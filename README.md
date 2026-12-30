@@ -129,6 +129,8 @@ API keys and preferences come from `.env`, which is never copied into the image.
 | “Read my clipboard” → “stop” | Read aloud and interrupt |
 | “Speak faster” · “use a male voice” · “mute voice” · “set wake word to radheya” | Voice settings |
 
+All commands that work without an AI key: **[docs/commands.md](docs/commands.md)**
+
 ## 🏗 Architecture
 
 ```
@@ -155,13 +157,16 @@ API keys and preferences come from `.env`, which is never copied into the image.
 - **Speech output** runs in a separate process, so “stop” kills it immediately, even mid-sentence.
 - **Barge-in:** while it speaks, only “stop”-type phrases (or the wake word) are accepted, and its own echo is ignored. **Headphones** give the best results.
 
+New to the code? **[How Radheya works](docs/how-it-works.md)** follows a message step by step and shows which file to open.
+
 ### Add your own command in 10 lines
 ```python
 # tools/my_tools.py   (then add it to tools/__init__.py)
 from core.tools import P, tool
 
 @tool("open_project", "Open my college project folder in VS Code.",
-      {"name": P("string", "Project name")}, ["name"])
+      {"name": P("string", "Project name")}, ["name"],
+      acts=True, desktop=True)      # it starts a program, and it needs your own PC
 def open_project(ctx, name: str):
     import subprocess
     subprocess.Popen(["code", rf"C:\Projects\{name}"])
