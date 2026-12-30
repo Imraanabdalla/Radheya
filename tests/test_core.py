@@ -187,6 +187,17 @@ class RouterTests(unittest.TestCase):
         for text in ("5 factorial examples", "explain 5 factorial", "5 factorials"):
             self.assertIsNone(router.match(text), text)
 
+    def test_snooze_durations(self):
+        for text, minutes in (("snooze", 10), ("snooze for 15 minutes", 15), ("snooze for 1 hour", 60),
+                              ("snooze for an hour", 60), ("snooze for half an hour", 30),
+                              ("snooze reminder for 2 hours", 120)):
+            with self.subTest(text=text):
+                route = router.match(text)
+                self.assertIsNotNone(route)
+                self.assertEqual(route.tool, "snooze_reminder")
+                self.assertEqual(route.args, {"minutes": minutes})
+                self.assertIsNotNone(registry.clean_args(registry.tools[route.tool], route.args))
+
     def test_note_search_routes(self):
         for text, search in (
             ("find milk in my notes", "milk"),
