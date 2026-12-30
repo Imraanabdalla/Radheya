@@ -479,6 +479,20 @@ class MemoryTests(unittest.TestCase):
             self.assertEqual(self.m.forget(vague), 0, vague)            # "forget it" used to delete everything with "it"
         self.assertEqual(self.m.forget("tea"), 1)
 
+    def test_ambiguous_matches_leave_all_rows_alone(self):
+        self.m.add_todo("Call mom")
+        self.m.add_todo("Call the bank")
+        tasks = self.m.list_todos()
+        self.assertIsNone(self.m.complete_todo("call"))
+        self.assertIsNone(self.m.delete_todo("call"))
+        self.assertEqual(self.m.list_todos(include_done=True), tasks)
+
+        self.m.remember("My car is blue")
+        self.m.remember("My car insurance ends in May")
+        facts = self.m.list_memories()
+        self.assertEqual(self.m.forget("car"), 0)
+        self.assertEqual(self.m.list_memories(), facts)
+
     def test_todos(self):
         self.m.add_todo("Read it all")
         self.m.add_todo("Pay electricity bill")
