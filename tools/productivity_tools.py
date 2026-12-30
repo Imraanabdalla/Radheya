@@ -121,7 +121,12 @@ def list_notes(ctx, search: str = ""):
     notes = ctx.memory.list_notes(search)
     if not notes:
         return "No notes found."
-    return "Your notes:\n" + "\n".join(f"#{n['id']} {n['content'][:120]}" for n in notes[:15])
+    shown = notes[:15]
+    header = "Your notes" if len(notes) <= 15 else f"Your notes ({len(shown)} of {len(notes)} shown)"
+    text = header + ":\n" + "\n".join(f"#{n['id']} {n['content'][:120]}" for n in shown)
+    if len(notes) > 15:
+        text += f"\n{len(notes) - len(shown)} older notes are not shown. Search for a word to find them."
+    return text
 
 
 @tool("delete_note", "Delete a note by number.", {"note_id": P("integer", "Note number")}, ["note_id"], category="productivity")
