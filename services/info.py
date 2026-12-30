@@ -211,9 +211,11 @@ def wikipedia(topic: str, sentences: int = 3) -> str:
         if not s[1]:
             return f"Wikipedia has no article for {topic}."
         title = s[1][0]
-        d = requests.get(f"https://en.wikipedia.org/api/rest_v1/page/summary/{urllib.parse.quote(title)}",
+        d = requests.get(f"https://en.wikipedia.org/api/rest_v1/page/summary/{urllib.parse.quote(title, safe='')}",
                          headers=UA, timeout=TIMEOUT).json()
-        extract = d.get("extract", "")
+        extract = d.get("extract")
+        if not isinstance(extract, str) or not extract.strip():
+            return f"Wikipedia has no summary for {title}."
         parts = re.split(r"(?<=[.!?])\s+", extract)
         return f"{title}: " + " ".join(parts[: max(1, sentences)])
     except (requests.RequestException, ValueError, IndexError, KeyError):
