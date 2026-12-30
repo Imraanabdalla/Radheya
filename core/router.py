@@ -38,7 +38,10 @@ def clean(text: str) -> str:
     t = t.replace("\u2019", "'").replace("\u2018", "'")
     t = FILLER.sub("", t)
     t = re.sub(r"[\s,]+(please|for me|right now)[.!?]*$", "", t, flags=re.I)
-    return t.strip().rstrip(".!?").strip()
+    t = t.strip()
+    if re.fullmatch(r"(?:what(?:'s| is) )?\d+(?:\.\d+)?!", t, flags=re.I):
+        return t                     # "5!" and "what is 5!" are maths, not a shouted sentence
+    return t.rstrip(".!?").strip()
 
 
 def _num(s: str | None) -> int | None:
@@ -404,12 +407,12 @@ def match(text: str, music_playing: bool = False) -> Route | None:
         amount, source, target = _amount(m.group(2)), m.group(3).strip(), m.group(1).strip()
         if convert(amount, source, target) is not None:     # not "how many people in 2 cities"
             return Route("convert_units", {"value": amount, "from_unit": source, "to_unit": target})
-    maths = r"plus|minus|times|divided by|multiplied by|percent of|% of|squared|cubed|square root|to the power|raised to"
+    maths = r"plus|minus|times|divided by|multiplied by|percent of|% of|squared|cubed|square root|to the power|raised to|sqrt|mod(?:ulo)?"
     m = re.fullmatch(rf"(?:(?:what(?:'s| is)|calculate|compute|how much is) )?"
-                     rf"(?:[\d\s.,+\-*/x×÷()^%]+|.*\d.*(?:{maths}).*|.*(?:square root|factorial) of \d.*|\d+(?:\.\d+)?\s+factorial)", t)
+                     rf"(?:[\d\s.,+\-*/x×÷()^%!=]+|.*(?:{maths}).*|.*(?:square root|factorial) of \d.*|\d+(?:\.\d+)?\s+factorial)", t)
     is_date_or_phone = re.search(r"\d+[-/]\d+[-/]\d+", t) or re.fullmatch(r"\+?[\d\s-]{8,}", t)
-    words = re.sub(r"plus|minus|times|divided|by|multiplied|percent|of|squared|cubed|square|root|what|is|calculate|compute|how|much|sqrt|the|to|power|raised|factorial", "", t)
-    if m and re.search(r"\d", t) and re.search(rf"[+\-*/x×÷^%]|{maths}|factorial", t) and not re.search(r"[a-z]{2,}", words) and not is_date_or_phone:
+    words = re.sub(r"plus|minus|times|divided|by|multiplied|percent|of|squared|cubed|square|root|what|is|calculate|compute|how|much|sqrt|the|to|power|raised|factorial|modulo|mod", "", t)
+    if m and re.search(r"\d", t) and re.search(rf"[+\-*/x×÷^%!=]|{maths}|factorial", t) and not re.search(r"[a-z]{2,}", words) and not is_date_or_phone:
         return Route("calculate", {"expression": t})
     m = re.fullmatch(r"(?:define|meaning of|what(?:'s| is| does) the meaning of|what does (.+?) mean)( .+)?", t)
     if m:

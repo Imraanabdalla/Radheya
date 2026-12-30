@@ -204,6 +204,19 @@ class RouterTests(unittest.TestCase):
                 self.assertEqual(result, output)
         self.assertIsNone(router.match("5 m/s to cm"))
 
+    def test_maths_commands_without_ai(self):
+        for text, answer in (("sqrt 16", "4"), ("5!", "120"), ("what is 5!", "120"),
+                             ("10 mod 3", "1"), ("3 + 4 =", "7")):
+            with self.subTest(text=text):
+                route = router.match(text)
+                self.assertIsNotNone(route)
+                self.assertEqual(route.tool, "calculate")
+                self.assertFalse(route.llm_preferred)
+                self.assertTrue(info.calculate(**route.args).endswith(f"= {answer}"))
+        self.assertEqual(router.match("take a screenshot!").tool, "take_screenshot")
+        self.assertEqual(router.match("volume 40!").args, {"action": "set", "value": 40})
+        self.assertIsNone(router.match("5 factorial examples"))
+
     def test_factorial_commands(self):
         for text, answer in (("5 factorial", "120"), ("what is 5 factorial", "120"),
                              ("calculate 0 factorial", "1"), ("How much is 6 factorial?", "720"),
