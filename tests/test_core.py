@@ -345,6 +345,10 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(router.match("volume up, please").args, {"action": "up", "value": None})
         self.assertEqual(router.match("take a screenshot, please").tool, "take_screenshot")
         self.assertEqual(router.match("take a note buy milk, bread and eggs").args, {"content": "buy milk, bread and eggs"})
+    def test_name_capitalisation(self):
+        self.assertEqual(router.match("call me DJ").args["value"], "DJ")
+        self.assertEqual(router.match("my name is McDonald").args["value"], "McDonald")
+        self.assertEqual(router.match("my name is priya sharma").args["value"], "Priya Sharma")
 
 class CoinAndDiceTests(unittest.TestCase):
     def test_flip_coin(self):

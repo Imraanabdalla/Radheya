@@ -154,7 +154,8 @@ def match(text: str, music_playing: bool = False) -> Route | None:
         return Route("change_setting", {"key": "wake_word", "value": m.group(1).strip()})
     m = re.fullmatch(r"(?:call me|my name is) (.+)", t)
     if m and len(m.group(1).split()) <= 3 and not _NOT_A_NAME.search(m.group(1)):
-        return Route("change_setting", {"key": "user_name", "value": raw[m.start(1):].strip().title()})
+        name = raw[m.start(1):].strip()
+        return Route("change_setting", {"key": "user_name", "value": name.title() if name.islower() else name})
     if re.fullmatch(r"(show|open)( my)? settings|what are (my|your) settings", t):
         return Route("show_settings", {})
     if re.fullmatch(r"(help|what can you do|what are your (features|commands|capabilities)|list (your )?commands)", t):
