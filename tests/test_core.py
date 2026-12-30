@@ -304,6 +304,11 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(args("next", playing=True), {"action": "next"})           # only while a song is loaded
 
 
+    def test_name_capitalisation(self):
+        self.assertEqual(router.match("call me DJ").args["value"], "DJ")
+        self.assertEqual(router.match("my name is McDonald").args["value"], "McDonald")
+        self.assertEqual(router.match("my name is priya sharma").args["value"], "Priya Sharma")
+
 class CoinAndDiceTests(unittest.TestCase):
     def test_flip_coin(self):
         for side in ("heads", "tails"):
