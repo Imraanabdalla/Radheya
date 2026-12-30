@@ -121,6 +121,11 @@ def match(text: str, music_playing: bool = False) -> Route | None:
     m = re.fullmatch(r"(?:(?:switch|change) to |use |turn on |enable )?(?:the )?(dark|light) (?:mode|theme)", t)
     if m:
         return Route("change_setting", {"key": "theme", "value": m.group(1)})
+    m = (re.fullmatch(r"(?:use|switch to|turn on) (fahrenheit|celsius|imperial|metric)(?: units| degrees)?", t)
+         or re.fullmatch(r"(?:set|change) (?:the )?(?:weather )?(?:units? )?to (fahrenheit|celsius|imperial|metric)", t))
+    if m:
+        return Route("change_setting", {"key": "weather_units",
+                                        "value": "imperial" if m.group(1) in ("fahrenheit", "imperial") else "metric"})
     m = re.fullmatch(r"ask (claude|gpt|chatgpt|chat gpt|openai|gemini|ollama|local model|qwen|kimi|deepseek|groq|llama)[,:]? (.+)", t)
     if m:
         return Route("ask_model", {"provider": m.group(1), "question": raw[m.start(2):]})

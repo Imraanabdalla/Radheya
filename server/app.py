@@ -64,7 +64,7 @@ HEADERS = {
     "Cross-Origin-Resource-Policy": "same-origin",
 }
 # The settings that mean something in a browser.
-WEB_SETTINGS = ("assistant_name", "user_name", "default_city", "news_country", "theme", "confirm_sensitive",
+WEB_SETTINGS = ("assistant_name", "user_name", "default_city", "weather_units", "news_country", "theme", "confirm_sensitive",
                 "voice_enabled", "tts_rate", "max_spoken_chars", "stt_language",
                 "routing_mode", "fallback_order", "history_turns")
 

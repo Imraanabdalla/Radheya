@@ -31,7 +31,29 @@ TIMEOUT = 12
 
 
 # ------------------------------------------------------------------ weather
-def weather(city: str = "", days: int = 0) -> str:
+def _units(units: str = "metric") -> str:
+    return "imperial" if str(units or "").strip().lower() in ("imperial", "fahrenheit", "f", "°f") else "metric"
+
+
+def _temp_value(celsius: float, units: str) -> float:
+    return float(celsius) * 9 / 5 + 32 if units == "imperial" else float(celsius)
+
+
+def _temp(celsius: float, units: str) -> str:
+    return f"{_temp_value(celsius, units):.0f}°{'F' if units == 'imperial' else 'C'}"
+
+
+def _temp_range(low: float, high: float, units: str) -> str:
+    return f"{_temp_value(low, units):.0f}–{_temp_value(high, units):.0f}°{'F' if units == 'imperial' else 'C'}"
+
+
+def _wind(kmh: float, units: str) -> str:
+    value = float(kmh) / 1.609344 if units == "imperial" else float(kmh)
+    return f"{value:.0f} {'mph' if units == 'imperial' else 'km/h'}"
+
+
+def weather(city: str = "", days: int = 0, units: str = "metric") -> str:
+    units = _units(units)
     city = (city or "").strip()
     if cfg.OPENWEATHER_API_KEY and city and days == 0:
         try:
@@ -39,14 +61,14 @@ def weather(city: str = "", days: int = 0) -> str:
                              params={"q": city, "appid": cfg.OPENWEATHER_API_KEY, "units": "metric"}, timeout=TIMEOUT)
             if r.ok:
                 d = r.json()
-                return (f"In {d['name']} it's {d['weather'][0]['description']}, {d['main']['temp']:.0f}°C "
-                        f"(feels like {d['main']['feels_like']:.0f}°C), humidity {d['main']['humidity']}%, "
-                        f"wind {d['wind']['speed'] * 3.6:.0f} km/h.")
+                return (f"In {d['name']} it's {d['weather'][0]['description']}, {_temp(d['main']['temp'], units)} "
+                        f"(feels like {_temp(d['main']['feels_like'], units)}), humidity {d['main']['humidity']}%, "
+                        f"wind {_wind(d['wind']['speed'] * 3.6, units)}.")
         except (requests.RequestException, ValueError, KeyError, IndexError) as e:
             log.info("OpenWeather failed: %s", e.__class__.__name__)       # the message would contain the key
     for service in (_wttr, _open_meteo):
         try:
-            text = service(city, days)
+            text = service(city, days, units)
             if text:
                 return text
         except (requests.RequestException, ValueError, KeyError, IndexError, TypeError) as e:
@@ -54,7 +76,8 @@ def weather(city: str = "", days: int = 0) -> str:
     return f"I couldn't get the weather{f' for {city}' if city else ''}. Check the city name and your internet connection."
 
 
-def _wttr(city: str, days: int) -> str:
+def _wttr(city: str, days: int, units: str = "metric") -> str:
+    units = _units(units)
     r = requests.get(f"https://wttr.in/{urllib.parse.quote(city)}", params={"format": "j1"}, headers=UA, timeout=8)
     r.raise_for_status()
     d = r.json()
@@ -67,11 +90,11 @@ def _wttr(city: str, days: int) -> str:
             desc = day["hourly"][4]["weatherDesc"][0]["value"] if day.get("hourly") else ""
             rain = max(int(h.get("chanceofrain", 0)) for h in day.get("hourly", [{"chanceofrain": 0}]))
             date = datetime.strptime(day["date"], "%Y-%m-%d").strftime("%A")
-            out.append(f"- {date}: {desc}, {day['mintempC']}–{day['maxtempC']}°C, {rain}% chance of rain")
+            out.append(f"- {date}: {desc}, {_temp_range(day['mintempC'], day['maxtempC'], units)}, {rain}% chance of rain")
         return "\n".join(out)
     c = d["current_condition"][0]
-    return (f"In {place} it's {c['weatherDesc'][0]['value'].lower()}, {c['temp_C']}°C "
-            f"(feels like {c['FeelsLikeC']}°C), humidity {c['humidity']}%, wind {c['windspeedKmph']} km/h.")
+    return (f"In {place} it's {c['weatherDesc'][0]['value'].lower()}, {_temp(c['temp_C'], units)} "
+            f"(feels like {_temp(c['FeelsLikeC'], units)}), humidity {c['humidity']}%, wind {_wind(c['windspeedKmph'], units)}.")
 
 
 _WMO = {0: "clear sky", 1: "mostly clear", 2: "partly cloudy", 3: "overcast", 45: "fog", 48: "freezing fog", 51: "light drizzle",
@@ -80,8 +103,9 @@ _WMO = {0: "clear sky", 1: "mostly clear", 2: "partly cloudy", 3: "overcast", 45
         85: "snow showers", 86: "heavy snow showers", 95: "thunderstorm", 96: "thunderstorm with hail", 99: "thunderstorm with hail"}
 
 
-def _open_meteo(city: str, days: int) -> str:
+def _open_meteo(city: str, days: int, units: str = "metric") -> str:
     """Backup service (free for non-commercial use). It needs a city; it can't guess where you are."""
+    units = _units(units)
     if not city:
         return ""
     found = requests.get("https://geocoding-api.open-meteo.com/v1/search", params={"name": city, "count": 1}, timeout=TIMEOUT).json()
@@ -96,13 +120,13 @@ def _open_meteo(city: str, days: int) -> str:
         day, out = d["daily"], [f"Forecast for {where['name']}:"]
         for i in range(min(3, max(1, days))):
             out.append(f"- {datetime.fromisoformat(day['time'][i]):%A}: {_WMO.get(day['weather_code'][i], 'mixed')}, "
-                       f"{day['temperature_2m_min'][i]:.0f}–{day['temperature_2m_max'][i]:.0f}°C, "
+                       f"{_temp_range(day['temperature_2m_min'][i], day['temperature_2m_max'][i], units)}, "
                        f"{day['precipitation_probability_max'][i] or 0}% chance of rain")
         return "\n".join(out)
     c = d["current"]
-    return (f"In {where['name']} it's {_WMO.get(c['weather_code'], 'mixed')}, {c['temperature_2m']:.0f}°C "
-            f"(feels like {c['apparent_temperature']:.0f}°C), humidity {c['relative_humidity_2m']}%, "
-            f"wind {c['wind_speed_10m']:.0f} km/h.")
+    return (f"In {where['name']} it's {_WMO.get(c['weather_code'], 'mixed')}, {_temp(c['temperature_2m'], units)} "
+            f"(feels like {_temp(c['apparent_temperature'], units)}), humidity {c['relative_humidity_2m']}%, "
+            f"wind {_wind(c['wind_speed_10m'], units)}.")
 
 
 # --------------------------------------------------------------------- news

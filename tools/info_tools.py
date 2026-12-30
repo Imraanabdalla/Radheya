@@ -47,7 +47,7 @@ def weather(ctx, city: str = "", days: int = 0):
     city = city or str(ctx.setting("default_city") or "")
     if not city and not ctx.desktop:                 # the server's own location would be wrong
         return "Which city? You can also say 'set my city to Pune'."
-    return info.weather(city, days)
+    return info.weather(city, days, str(ctx.setting("weather_units") or "metric"))
 
 
 @tool("news", "Latest headlines, or news about a topic.",

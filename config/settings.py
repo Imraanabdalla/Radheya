@@ -251,6 +251,7 @@ DEFAULT_SETTINGS: dict[str, object] = {
     "confirm_sensitive": env_bool("CONFIRM_SENSITIVE", True),
     # services
     "default_city": env("DEFAULT_CITY", ""),
+    "weather_units": env("WEATHER_UNITS", "metric").lower(),   # metric (°C, km/h) | imperial (°F, mph)
     "news_country": env("NEWS_COUNTRY", "in"),
     "music_dir": env("MUSIC_DIR", str(Path.home() / "Music")),
     "theme": env("THEME", "dark").lower(),
@@ -278,6 +279,7 @@ USER_EDITABLE_SETTINGS = {
     "listen_on_start": "Start hands-free listening when the app opens",
     "confirm_sensitive": "Ask before e-mails, shutdowns, deletions (true/false)",
     "default_city": "City used for weather when none is said",
+    "weather_units": "Weather units: metric (°C, km/h) or imperial (°F, mph)",
     "news_country": "Two-letter country code for headlines, e.g. in, us, gb",
     "music_dir": "Folder with your music files",
     "theme": "dark or light",
@@ -288,6 +290,7 @@ SETTING_CHOICES: dict[str, tuple[str, ...]] = {
     "tts_engine": ("pyttsx3", "edge"),
     "stt_engine": ("google", "whisper_local"),
     "theme": ("dark", "light"),
+    "weather_units": ("metric", "imperial"),
 }
 SETTING_RANGES: dict[str, tuple[float, float]] = {
     "history_turns": (0, 100),
