@@ -174,8 +174,9 @@ def match(text: str, music_playing: bool = False) -> Route | None:
         return Route("set_timer", {"duration": m["d"], "label": m["label"] or ""})
     if re.fullmatch(r"(?:how (?:much time|long) (?:is |do i have )?(?:left|remaining)|time (?:left|remaining))(?: (?:on|in|for) (?:the |my )?(?:.+ )?(?:timer|alarm|reminder))?", t):
         return Route("list_reminders", {})
-    if re.fullmatch(r"(?:cancel|delete|remove|stop|clear|turn off) (?:the |my |this )?(?:.+ )?timer", t):
-        return Route("cancel_reminder", {"which": "timer"})
+    m = re.fullmatch(r"(?:cancel|delete|remove|stop|clear|turn off) (?:the |my |this )?(?:(?P<name>.+) )?timer", t)
+    if m:
+        return Route("cancel_reminder", {"which": (m["name"] or "").strip() or "timer"})
     start = r"^(?:remind me|set (?:a |an |the |my )?(?:reminder|alarm)|create (?:a )?reminder|add (?:a )?reminder|wake me(?: up)?|alert me)\b"
     if re.match(start, t):
         due, _rec = parse_when(raw)

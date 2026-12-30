@@ -393,6 +393,12 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(router.match("call me DJ").args["value"], "DJ")
         self.assertEqual(router.match("my name is McDonald").args["value"], "McDonald")
         self.assertEqual(router.match("my name is priya sharma").args["value"], "Priya Sharma")
+    def test_cancel_named_timer(self):
+        self.assertEqual(router.match("cancel the pasta timer").args, {"which": "pasta"})
+        self.assertEqual(router.match("cancel the timer").args, {"which": "timer"})
+        self.assertEqual(router.match("stop my timer").args, {"which": "timer"})
+        self.assertEqual(router.match("cancel timer").args, {"which": "timer"})
+        self.assertEqual(router.match("cancel the pasta timer").tool, "cancel_reminder")
 
 class CoinAndDiceTests(unittest.TestCase):
     def test_flip_coin(self):

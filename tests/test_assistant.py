@@ -459,6 +459,14 @@ class ReminderTests(unittest.TestCase):
         self.assertIn("Cancelled", a.handle("cancel the timer"))
         self.assertEqual(a.memory.list_reminders(), [])
 
+    def test_cancel_named_timer(self):
+        a, _, _ = make_assistant(mode="rules")
+        a.handle("set a 5 minute timer for pasta")
+        a.handle("set a 5 minute timer for tea")
+        reply = a.handle("cancel the pasta timer")
+        self.assertIn("pasta", reply)
+        self.assertEqual([r["text"] for r in a.memory.list_reminders()], ["Timer finished: tea"])
+
     def test_cancel_asks_when_unclear(self):
         a, _, _ = make_assistant(mode="rules")
         a.handle("remind me to call mom at 6 pm")
