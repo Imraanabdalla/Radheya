@@ -271,6 +271,18 @@ class RouterTests(unittest.TestCase):
                 self.assertEqual(script.requests, [])
                 self.assertEqual(len(a.memory.list_notes()), 4)  # read-only
 
+    def test_date_question_wordings(self):
+        for text in ("what's the date", "what is the date today", "what day is it today", "what day is it",
+                     "today's date", "what's today's date", "what is the date"):
+            with self.subTest(text=text):
+                route = router.match(text)
+                self.assertIsNotNone(route, text)
+                self.assertEqual((route.tool, route.args), ("current_datetime", {}))
+        for text in ("what is the date of the exam", "what day is the meeting", "what date is the exam"):
+            with self.subTest(text=text):
+                route = router.match(text)
+                self.assertNotEqual(getattr(route, "tool", None), "current_datetime", text)
+
     def test_ai_needed(self):
         for text in ("tell me a joke", "open notepad and type hello", "explain quantum computing"):
             self.assertIsNone(router.match(text), text)
