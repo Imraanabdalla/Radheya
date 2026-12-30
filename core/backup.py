@@ -12,6 +12,7 @@ from datetime import datetime
 from pathlib import Path
 
 VERSION = 1
+MAX_REPEAT_SECONDS = 10 * 365 * 86400        # "every:" up to ten years
 TABLES = ("notes", "todos", "reminders", "contacts", "memories")
 NOTE_FIELDS = ("title", "content", "created_at")
 TODO_FIELDS = ("task", "due", "priority", "done", "done_at", "created_at")
@@ -92,7 +93,7 @@ def valid_recurrence(value) -> bool:
         return rest.isdigit() and 1 <= int(rest) <= 31
     if value.startswith("every:"):
         rest = value[6:]
-        return rest.isdigit() and int(rest) >= 60
+        return rest.isdigit() and 60 <= int(rest) <= MAX_REPEAT_SECONDS
     return False
 
 
@@ -128,15 +129,21 @@ def validate(data) -> str:
                 value = row.get(field, "")
                 if value is not None and not isinstance(value, str):
                     return f"A '{table}' entry has a damaged '{field}' value."
+    for row in data.get("contacts", []):
+        for field in ("email", "phone", "notes"):
+            if field in row and not isinstance(row[field], str):
+                return f"A 'contacts' entry has a damaged '{field}' value."
     for row in data.get("todos", []):
         done = row.get("done", False)
         if not isinstance(done, (bool, int)):
             return "A to-do in the file has a damaged 'done' value."
     for row in data.get("reminders", []):
         try:
-            datetime.fromisoformat(str(row.get("due_at", "")))
+            due = datetime.fromisoformat(str(row.get("due_at", "")))
         except ValueError:
             return "A reminder in the file has an invalid date."
+        if due.tzinfo is not None and due.utcoffset() is not None:
+            return "A reminder in the file has a date with a time zone; use local time without an offset."
         recurrence = row.get("recurrence", "")
         if not valid_recurrence(recurrence):
             return f"A reminder in the file has an invalid repeat setting '{recurrence}'."

@@ -123,6 +123,19 @@ class BackupTests(unittest.TestCase):
         before = collect(self.m)
         self.assertEqual(plan_import(self.m, before)["new"]["notes"], [])
 
+    def test_damaged_values_are_refused(self):
+        tz = {"version": 1, "reminders": [{"text": "x", "due_at": "2026-01-01T09:00:00+05:30"}]}
+        self.assertNotEqual(validate(tz), "")
+        huge = {"version": 1, "reminders": [{"text": "x", "due_at": "2026-01-01 09:00:00", "recurrence": "every:999999999999999999999"}]}
+        self.assertNotEqual(validate(huge), "")
+        self.assertEqual(validate({"version": 1, "reminders": [{"text": "x", "due_at": "2026-01-01T09:00:00", "recurrence": "every:60"}]}), "")
+        null_email = {"version": 1, "contacts": [{"name": "Asha", "email": None}]}
+        self.assertNotEqual(validate(null_email), "")
+        with self.assertRaises(ValueError):
+            load_export(self._write("null-email.json", null_email))
+        before = collect(self.m)
+        self.assertEqual(plan_import(self.m, before)["new"]["notes"], [])
+
 
 if __name__ == "__main__":
     unittest.main()
