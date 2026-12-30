@@ -7,7 +7,8 @@ import re
 from datetime import datetime, timedelta
 
 from core.memory import matching
-from core.timeparse import describe, describe_recurrence, duration_text, next_occurrence, parse_duration, parse_when
+from core.timeparse import (describe, describe_recurrence, duration_text, next_occurrence, parse_duration,
+                            parse_when, recurrence_for_date)
 from core.tools import P, ToolResult, tool
 from services.email_service import EMAIL_RE
 
@@ -27,7 +28,7 @@ def set_reminder(ctx, text: str, when: str, repeat: str = ""):
     if not due:
         return f"I couldn't understand the time '{when}'. Try 'in 10 minutes' or 'tomorrow at 9 am'."
     if repeat and not recurrence:
-        recurrence = f"monthly:{due.day}" if repeat == "monthly" and due.day > 28 else repeat
+        recurrence = recurrence_for_date(due, repeat)
     if due < datetime.now() - timedelta(minutes=1):
         if not recurrence:
             return f"That time ({due:%d %b %H:%M}) is in the past. When should I remind you?"

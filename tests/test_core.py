@@ -90,6 +90,23 @@ class TimeParseTests(unittest.TestCase):
         self.check("on 29 February at 9 AM", datetime(2028, 2, 29, 9, 0))
         self.check("on the 31st at 9 AM", datetime(2026, 12, 31, 9, 0))
 
+    def test_yearly_reminder_returns_to_leap_day(self):
+        due, recurrence = parse_when("every year on 29 February at 9 AM", self.now)
+        self.check("2028-02-29 09:00 yearly", due, recurrence)
+        self.assertEqual(describe_recurrence(recurrence), "every year")
+        for year, day in enumerate((29, 28, 28, 28, 29, 28), start=2028):
+            self.assertEqual(due, datetime(year, 2, day, 9, 0))
+            due = next_occurrence(due, recurrence, due)
+
+    def test_leap_day_is_remembered_before_catching_up(self):
+        due, recurrence = parse_when("on 29 February 2028 at 9 AM every year", datetime(2030, 1, 1))
+        self.assertEqual(due, datetime(2030, 2, 28, 9, 0))
+        self.assertEqual(next_occurrence(due, recurrence, datetime(2032, 1, 1)), datetime(2032, 2, 29, 9, 0))
+
+    def test_plain_yearly_keeps_february_28(self):
+        due = datetime(2031, 2, 28, 9, 0)
+        self.assertEqual(next_occurrence(due, "yearly", due), datetime(2032, 2, 28, 9, 0))
+
     def test_repeating(self):
         due = datetime(2026, 12, 31, 9, 0)
         self.assertEqual(next_occurrence(due, "daily", datetime(2027, 1, 5, 10, 0)), datetime(2027, 1, 6, 9, 0))

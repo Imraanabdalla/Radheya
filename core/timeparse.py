@@ -89,10 +89,10 @@ class _Scan:
         return m
 
 
-def _add_months(day: datetime, months: int) -> datetime:
+def _add_months(day: datetime, months: int, wanted: int | None = None) -> datetime:
     index = day.month - 1 + months
     year, month = day.year + index // 12, index % 12 + 1
-    return day.replace(year=year, month=month, day=min(day.day, calendar.monthrange(year, month)[1]))
+    return day.replace(year=year, month=month, day=min(wanted or day.day, calendar.monthrange(year, month)[1]))
 
 
 def _date(now: datetime, day: int, month: int | None = None, year: int | None = None) -> datetime | None:
@@ -261,7 +261,8 @@ def _read(text: str, now: datetime) -> tuple[datetime | None, str, list[tuple[in
         try:
             day, kind = now.replace(year=int(iso[1]), month=int(iso[2]), day=int(iso[3])), "date"
             if iso[4]:
-                return day.replace(hour=int(iso[4]), minute=int(iso[5]), second=0), recurrence, s.spans
+                due = day.replace(hour=int(iso[4]), minute=int(iso[5]), second=0)
+                return due, recurrence_for_date(due, recurrence), s.spans
         except ValueError:
             return None, "", []
     elif not recurrence:
@@ -318,6 +319,8 @@ def _read(text: str, now: datetime) -> tuple[datetime | None, str, list[tuple[in
     else:                                                   # "every day" without a time
         due = _step(now, recurrence)
 
+    if due and recurrence:
+        recurrence = recurrence_for_date(due, recurrence)
     if due and due <= now and kind != "today":              # that moment has passed: take the next one
         if recurrence:
             due = next_occurrence(due, recurrence, now)
@@ -327,8 +330,6 @@ def _read(text: str, now: datetime) -> tuple[datetime | None, str, list[tuple[in
             due += timedelta(days=1)
     if due and recurrence:
         due = _first_match(due, recurrence)
-        if recurrence == "monthly" and due.day > 28:
-            recurrence = f"monthly:{due.day}"
     return due, recurrence if due else "", s.spans
 
 
@@ -353,6 +354,15 @@ def _place(day: datetime, hour: int, minute: int, certain: bool, kind: str, part
 
 
 # --------------------------------------------------------------------- public
+def recurrence_for_date(due: datetime, recurrence: str) -> str:
+    """Remember the requested day even when a shorter month forces an earlier date."""
+    if recurrence == "monthly" and due.day > 28:
+        return f"monthly:{due.day}"
+    if recurrence == "yearly" and due.month == 2 and due.day == 29:
+        return "yearly:29"
+    return recurrence
+
+
 def parse_when(text: str, now: datetime | None = None) -> tuple[datetime | None, str]:
     """Return (first due datetime, recurrence). recurrence is '' when it happens once."""
     due, recurrence, _ = _read(text or "", (now or datetime.now()).replace(microsecond=0))
@@ -379,12 +389,10 @@ def _step(due: datetime, recurrence: str) -> datetime:
         return due + timedelta(hours=1)
     if recurrence == "weekly":
         return due + timedelta(weeks=1)
-    if recurrence.startswith("monthly"):                    # "monthly:31" = the 31st, or the month's last day
-        nxt = _add_months(due, 1)
-        wanted = int(recurrence.partition(":")[2] or due.day)
-        return nxt.replace(day=min(wanted, calendar.monthrange(nxt.year, nxt.month)[1]))
-    if recurrence == "yearly":
-        return _add_months(due, 12)
+    period, _, wanted = recurrence.partition(":")
+    if period in ("monthly", "yearly"):
+        months = 1 if period == "monthly" else 12
+        return _add_months(due, months, int(wanted) if wanted else None)
     return due + timedelta(days=1)                          # daily, weekdays, days:...
 
 
