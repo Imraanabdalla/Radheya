@@ -188,6 +188,23 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(router.match("10 lbs to kgs").tool, "convert_units")
         self.assertIsNone(router.match("100€ to kg"))
 
+    def test_weather_day_is_not_a_city(self):
+        for text, expected in (
+            ("weather for tomorrow", {"city": "", "days": 3}),
+            ("weather for today", {"city": "", "days": 0}),
+            ("weather for now", {"city": "", "days": 0}),
+            ("weather for this week", {"city": "", "days": 3}),
+            ("weather tomorrow in Pune", {"city": "Pune", "days": 3}),
+            ("weather in Pune tomorrow", {"city": "Pune", "days": 3}),
+            ("weather in Pune", {"city": "Pune", "days": 0}),
+            ("what's the weather like in New York this week", {"city": "New York", "days": 3}),
+        ):
+            with self.subTest(text=text):
+                route = router.match(text)
+                self.assertIsNotNone(route)
+                self.assertEqual(route.tool, "weather")
+                self.assertEqual(route.args, expected)
+
     def test_time_unit_routes(self):
         for text, args in (
             ("convert 3 hours to minutes", {"value": 3.0, "from_unit": "hours", "to_unit": "minutes"}),
