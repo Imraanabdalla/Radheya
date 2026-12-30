@@ -187,6 +187,20 @@ class RouterTests(unittest.TestCase):
         for text in ("5 factorial examples", "explain 5 factorial", "5 factorials"):
             self.assertIsNone(router.match(text), text)
 
+    def test_delete_note_and_todo_routes(self):
+        route = router.match("delete note 3")
+        self.assertEqual((route.tool, route.args), ("delete_note", {"note_id": 3}))
+        route = router.match("remove note number 3")
+        self.assertEqual((route.tool, route.args), ("delete_note", {"note_id": 3}))
+        route = router.match("delete task 2")
+        self.assertEqual((route.tool, route.args), ("delete_todo", {"which": "2"}))
+        route = router.match("remove milk from my to-do list")
+        self.assertEqual((route.tool, route.args), ("delete_todo", {"which": "milk"}))
+        for text in ("delete note 3", "delete task 2", "remove milk from my to-do list"):
+            r = router.match(text)
+            self.assertIsNotNone(registry.clean_args(registry.tools[r.tool], r.args), text)
+        self.assertIsNone(router.match("delete my notes"))
+
     def test_note_search_routes(self):
         for text, search in (
             ("find milk in my notes", "milk"),
