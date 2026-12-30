@@ -206,6 +206,13 @@ def match(text: str, music_playing: bool = False) -> Route | None:
         search = _first(m).strip()
         if search:
             return Route("list_notes", {"search": search})
+    m = re.fullmatch(r"(?:delete|remove) (?:the |my )?note(?: (?:number|#))? (\d+)", t)
+    if m:
+        return Route("delete_note", {"note_id": int(m.group(1))})
+    m = (re.fullmatch(r"(?:delete|remove) (?:the |my )?(?:task|to ?-?do)(?: (?:number|#))? (\d+)", t)
+         or re.fullmatch(r"(?:delete|remove) (.+?) from (?:my |the )?(?:to ?-?do|task|todo)(?: list)?", raw, flags=re.I))
+    if m:
+        return Route("delete_todo", {"which": m.group(1).strip()})
     m = re.fullmatch(r"add (.+?) to (?:my |the )?(?:to ?-?do|task|todo)(?: list)?|add (?:a )?(?:task|to ?-?do)[:,]? (.+)", raw, flags=re.I)
     if m:
         return Route("add_todo", {"task": (m.group(1) or m.group(2)).strip()})

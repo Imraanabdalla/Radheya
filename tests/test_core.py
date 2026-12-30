@@ -197,6 +197,19 @@ class RouterTests(unittest.TestCase):
                 self.assertEqual(route.tool, "snooze_reminder")
                 self.assertEqual(route.args, {"minutes": minutes})
                 self.assertIsNotNone(registry.clean_args(registry.tools[route.tool], route.args))
+    def test_delete_note_and_todo_routes(self):
+        route = router.match("delete note 3")
+        self.assertEqual((route.tool, route.args), ("delete_note", {"note_id": 3}))
+        route = router.match("remove note number 3")
+        self.assertEqual((route.tool, route.args), ("delete_note", {"note_id": 3}))
+        route = router.match("delete task 2")
+        self.assertEqual((route.tool, route.args), ("delete_todo", {"which": "2"}))
+        route = router.match("remove milk from my to-do list")
+        self.assertEqual((route.tool, route.args), ("delete_todo", {"which": "milk"}))
+        for text in ("delete note 3", "delete task 2", "remove milk from my to-do list"):
+            r = router.match(text)
+            self.assertIsNotNone(registry.clean_args(registry.tools[r.tool], r.args), text)
+        self.assertIsNone(router.match("delete my notes"))
 
     def test_note_search_routes(self):
         for text, search in (
