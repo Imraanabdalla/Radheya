@@ -311,6 +311,14 @@ class OfflineTests(unittest.TestCase):
         self.assertTrue(a.handle("hello").startswith("Good "))
         self.assertIn("no AI model", a.handle("write a poem"))
 
+    def test_weather_units_command_changes_the_setting(self):
+        a, _, _ = make_assistant(mode="rules")
+        self.assertEqual(a.setting("weather_units"), "metric")
+        a.handle("use fahrenheit")
+        self.assertEqual(a.setting("weather_units"), "imperial")
+        a.handle("use celsius")
+        self.assertEqual(a.setting("weather_units"), "metric")
+
     def test_command_still_works_when_the_ai_is_down(self):
         a, _, _ = make_assistant(LLMError("overloaded"))
         with Recorder("open_app") as r:

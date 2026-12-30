@@ -216,6 +216,25 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(router.match("take a screenshot!").tool, "take_screenshot")
         self.assertEqual(router.match("volume 40!").args, {"action": "set", "value": 40})
         self.assertIsNone(router.match("5 factorial examples"))
+    def test_weather_unit_routes(self):
+        for text in ("use fahrenheit", "Use Fahrenheit", "switch to fahrenheit", "turn on imperial",
+                     "set weather units to imperial", "change units to imperial"):
+            with self.subTest(text=text):
+                route = router.match(text)
+                self.assertIsNotNone(route)
+                self.assertEqual((route.tool, route.args), ("change_setting", {"key": "weather_units", "value": "imperial"}))
+                self.assertFalse(route.llm_preferred)
+        for text in ("use celsius", "Use Celsius", "switch to celsius", "use metric", "set weather units to metric"):
+            with self.subTest(text=text):
+                route = router.match(text)
+                self.assertIsNotNone(route)
+                self.assertEqual((route.tool, route.args), ("change_setting", {"key": "weather_units", "value": "metric"}))
+        self.assertIsNone(router.match("use fahrenheit to measure the oven"))
+        from config.settings import SETTING_CHOICES, coerce_setting
+        self.assertEqual(SETTING_CHOICES["weather_units"], ("metric", "imperial"))
+        self.assertEqual(coerce_setting("weather_units", "Imperial"), "imperial")
+        with self.assertRaises(ValueError):
+            coerce_setting("weather_units", "kelvin")
 
     def test_factorial_commands(self):
         for text, answer in (("5 factorial", "120"), ("what is 5 factorial", "120"),

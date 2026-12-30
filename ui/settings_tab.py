@@ -19,7 +19,7 @@ from ui.widgets import fill_table, make_table
 GROUPS = (
     ("GENERAL", {
         "assistant_name": "Assistant's name", "user_name": "Your name", "default_city": "Your city",
-        "news_country": "News country", "music_dir": "Music folder", "theme": "Theme",
+        "weather_units": "Weather units", "news_country": "News country", "music_dir": "Music folder", "theme": "Theme",
         "confirm_sensitive": "Ask before e-mails, shutdown and deleting"}),
     ("AI", {
         "routing_mode": "Who decides", "fallback_order": "If one fails, try", "history_turns": "Messages of context"}),
@@ -36,6 +36,7 @@ CHOICE_LABELS = {
     "pyttsx3": "Offline (Windows voices)", "edge": "Natural (Microsoft Edge, online)",
     "google": "Google (online)", "whisper_local": "Whisper (offline, needs faster-whisper)",
     "dark": "Dark", "light": "Light",
+    "metric": "Metric (°C, km/h)", "imperial": "Imperial (°F, mph)",
 }
 # Editable lists: other values can be typed as well.
 SUGGESTIONS = {
