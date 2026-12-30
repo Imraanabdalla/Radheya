@@ -115,6 +115,10 @@ def like(text: str) -> str:
     return f"%{escaped}%"
 
 
+def forget_all_requested(what: str) -> bool:
+    return what.strip().lower() in ("everything", "all", "all memories")
+
+
 def matching(rows: list[dict], key: str, wanted: str) -> list[dict]:
     """
     Rows whose text contains the wanted words as whole words. If the phrase itself is not
@@ -302,16 +306,19 @@ class Memory:
         return self.query("SELECT id, fact, category, created_at FROM memories ORDER BY id")
 
     def forget(self, text_or_id: str | int) -> int:
-        if isinstance(text_or_id, int) or str(text_or_id).isdigit():
-            return self.execute("DELETE FROM memories WHERE id = ?", (int(text_or_id),)).rowcount
-        if str(text_or_id).strip().lower() in ("everything", "all", "all memories"):
+        if forget_all_requested(str(text_or_id)):
             return self.execute("DELETE FROM memories").rowcount
-        found = self.find_memories(str(text_or_id))
-        for row in found:
-            self.execute("DELETE FROM memories WHERE id = ?", (row["id"],))
-        return len(found)
+        if isinstance(text_or_id, str) and not text_or_id.isdigit():
+            found = self.find_memories(text_or_id)
+            if len(found) != 1:
+                return 0
+            text_or_id = found[0]["id"]
+        return self.execute("DELETE FROM memories WHERE id = ?", (int(text_or_id),)).rowcount
 
     def find_memories(self, text: str) -> list[dict]:
+        number = text.strip().removeprefix("#")
+        if number.isdigit():
+            return self.query("SELECT * FROM memories WHERE id = ?", (int(number),))
         return matching(self.list_memories(), "fact", re.sub(r"^(?:about|that|the fact that)\s+", "", text, flags=re.I))
 
     # -------------------------------------------------------------- contacts
@@ -442,12 +449,15 @@ class Memory:
         sql = "SELECT * FROM todos" + ("" if include_done else " WHERE done = 0")
         return self.query(sql + " ORDER BY done, CASE priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END, id")
 
+    def match_todos(self, id_or_text: str | int) -> list[dict]:
+        number = str(id_or_text).strip().removeprefix("#")
+        if number.isdigit():
+            return self.query("SELECT * FROM todos WHERE id = ?", (int(number),))
+        return matching(self.list_todos(), "task", str(id_or_text))
+
     def _match_todo(self, id_or_text: str | int) -> dict | None:
-        if isinstance(id_or_text, int) or str(id_or_text).isdigit():
-            rows = self.query("SELECT * FROM todos WHERE id = ?", (int(id_or_text),))
-            return rows[0] if rows else None
-        rows = matching(self.query("SELECT * FROM todos WHERE done = 0 ORDER BY id"), "task", str(id_or_text))
-        return rows[0] if rows else None
+        rows = self.match_todos(id_or_text)
+        return rows[0] if len(rows) == 1 else None
 
     def set_todo_done(self, todo_id: int, done: bool) -> None:
         self.execute("UPDATE todos SET done = ?, done_at = ? WHERE id = ?", (int(done), now_iso() if done else "", todo_id))

@@ -12,7 +12,7 @@ from unittest import mock
 import helpers  # noqa: F401  (must come first)
 from core.memory import Memory
 from core.tools import P, ToolResult, registry
-from services import email_service, files, web
+from services import email_service, files, info, web
 from services.media import MusicPlayer
 from services.speech_output import Speaker, split_sentences
 from services.voice_input import Listener
@@ -62,6 +62,28 @@ class ToolDefinitionTests(unittest.TestCase):
             result = registry.run("os_info", {}, mock.Mock())
         self.assertIsInstance(result, ToolResult)
         self.assertFalse(result.ok)
+
+
+class WikipediaTests(unittest.TestCase):
+    def test_title_is_encoded_as_one_path_segment(self):
+        search = mock.Mock()
+        search.json.return_value = ["AC/DC", ["AC/DC"], [], []]
+        summary = mock.Mock()
+        summary.json.return_value = {"extract": "AC/DC is a band. It formed in Australia."}
+        with mock.patch.object(info.requests, "get", side_effect=[search, summary]) as get:
+            result = info.wikipedia("AC/DC", sentences=1)
+        self.assertEqual(get.call_args.args[0], "https://en.wikipedia.org/api/rest_v1/page/summary/AC%2FDC")
+        self.assertEqual(result, "AC/DC: AC/DC is a band.")
+
+    def test_empty_extract_has_clear_message(self):
+        for data in ({}, {"extract": ""}, {"extract": None}, {"extract": "  "}):
+            with self.subTest(data=data):
+                search = mock.Mock()
+                search.json.return_value = ["AC/DC", ["AC/DC"], [], []]
+                summary = mock.Mock()
+                summary.json.return_value = data
+                with mock.patch.object(info.requests, "get", side_effect=[search, summary]):
+                    self.assertEqual(info.wikipedia("AC/DC"), "Wikipedia has no summary for AC/DC.")
 
 
 class _Site(http.server.BaseHTTPRequestHandler):
@@ -128,6 +150,89 @@ class WebPageTests(unittest.TestCase):
                 web.read_page(self.site(b"\x89PNG", "image/png").url)
             with mock.patch.object(web, "MAX_BYTES", 100_000):              # an endless page is cut off
                 self.assertLess(len(web.read_page(self.site(b"a" * 3_000_000, "text/plain").url)[1]), 400_000)
+
+
+class WeatherUnitsTests(unittest.TestCase):
+    def _get(self, routes):
+        """A stand-in for requests.get: routes maps a URL part to a JSON answer."""
+        calls = []
+
+        def fake(url, params=None, **kw):
+            calls.append(url)
+            for part, data in routes.items():
+                if part in url:
+                    if isinstance(data, Exception):
+                        raise data
+                    response = mock.Mock(ok=True)
+                    response.json.return_value = data
+                    response.raise_for_status.return_value = None
+                    return response
+            raise AssertionError(f"unexpected URL {url}")
+
+        return fake, calls
+
+    OW = {"name": "Pune", "weather": [{"description": "clear sky"}],
+          "main": {"temp": 25.0, "feels_like": 25.0, "humidity": 40}, "wind": {"speed": 2.0}}
+    WTTR = {"nearest_area": [{"areaName": [{"value": "Pune"}]}],
+            "current_condition": [{"weatherDesc": [{"value": "Sunny"}], "temp_C": "25", "FeelsLikeC": "25",
+                                   "humidity": "40", "windspeedKmph": "16"}],
+            "weather": [{"date": "2026-12-31", "mintempC": "15", "maxtempC": "30", "hourly": [
+                {"weatherDesc": [{"value": "Clear"}], "chanceofrain": "10"}] * 5}]}
+    GEO = {"results": [{"name": "Pune", "latitude": 18.52, "longitude": 73.86}]}
+    METEO = {"current": {"temperature_2m": 25.0, "apparent_temperature": 25.0, "relative_humidity_2m": 40,
+                        "weather_code": 0, "wind_speed_10m": 16.0},
+             "daily": {"time": ["2026-12-31", "2027-01-01", "2027-01-02"], "weather_code": [0, 61, 3],
+                       "temperature_2m_max": [30.0, 28.0, 27.0], "temperature_2m_min": [15.0, 16.0, 14.0],
+                       "precipitation_probability_max": [10, 80, 20]}}
+
+    def test_openweather_metric_is_unchanged(self):
+        fake, _ = self._get({"openweathermap": self.OW})
+        with mock.patch.object(info.cfg, "OPENWEATHER_API_KEY", "key"), mock.patch.object(info.requests, "get", fake):
+            self.assertEqual(info.weather("Pune"),
+                             "In Pune it's clear sky, 25°C (feels like 25°C), humidity 40%, wind 7 km/h.")
+
+    def test_openweather_imperial(self):
+        fake, _ = self._get({"openweathermap": self.OW})
+        with mock.patch.object(info.cfg, "OPENWEATHER_API_KEY", "key"), mock.patch.object(info.requests, "get", fake):
+            self.assertEqual(info.weather("Pune", 0, "imperial"),
+                             "In Pune it's clear sky, 77°F (feels like 77°F), humidity 40%, wind 4 mph.")
+
+    def test_wttr_current_and_forecast(self):
+        fake, _ = self._get({"wttr.in": self.WTTR})
+        with mock.patch.object(info.requests, "get", fake):
+            self.assertEqual(info._wttr("Pune", 0),
+                             "In Pune it's sunny, 25°C (feels like 25°C), humidity 40%, wind 16 km/h.")
+            self.assertEqual(info._wttr("Pune", 1, "metric"),
+                             "Forecast for Pune:\n- Thursday: Clear, 15–30°C, 10% chance of rain")
+            self.assertEqual(info._wttr("Pune", 0, "imperial"),
+                             "In Pune it's sunny, 77°F (feels like 77°F), humidity 40%, wind 10 mph.")
+            self.assertEqual(info._wttr("Pune", 1, "imperial"),
+                             "Forecast for Pune:\n- Thursday: Clear, 59–86°F, 10% chance of rain")
+
+    def test_open_meteo_current_and_forecast(self):
+        fake, _ = self._get({"geocoding-api": self.GEO, "api.open-meteo": self.METEO})
+        with mock.patch.object(info.requests, "get", fake):
+            self.assertEqual(info._open_meteo("Pune", 0),
+                             "In Pune it's clear sky, 25°C (feels like 25°C), humidity 40%, wind 16 km/h.")
+            self.assertEqual(info._open_meteo("Pune", 1, "imperial"),
+                             "Forecast for Pune:\n- Thursday: clear sky, 59–86°F, 10% chance of rain")
+            self.assertIn("77°F (feels like 77°F)", info._open_meteo("Pune", 0, "imperial"))
+            self.assertIn("wind 10 mph.", info._open_meteo("Pune", 0, "imperial"))
+
+    def test_fallback_keeps_the_chosen_units(self):
+        fake, calls = self._get({"wttr.in": info.requests.RequestException("no wttr"),
+                                 "geocoding-api": self.GEO, "api.open-meteo": self.METEO})
+        with mock.patch.object(info.cfg, "OPENWEATHER_API_KEY", ""), mock.patch.object(info.requests, "get", fake):
+            self.assertEqual(info.weather("Pune", 0, "imperial"),
+                             "In Pune it's clear sky, 77°F (feels like 77°F), humidity 40%, wind 10 mph.")
+        self.assertTrue(any("wttr.in" in url for url in calls))
+        self.assertTrue(any("api.open-meteo.com" in url for url in calls))
+
+    def test_weather_tool_passes_the_setting(self):
+        ctx = mock.Mock(desktop=True)
+        ctx.setting = lambda key: {"default_city": "Pune", "weather_units": "imperial"}[key]
+        with mock.patch.object(info, "weather", lambda city, days, units="metric": f"{city}|{days}|{units}"):
+            self.assertEqual(registry.tools["weather"].func(ctx, city="", days=1), "Pune|1|imperial")
 
 
 class EmailTests(unittest.TestCase):

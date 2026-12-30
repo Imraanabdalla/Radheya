@@ -4,6 +4,7 @@ import tempfile
 import threading
 import time
 import unittest
+from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
@@ -310,6 +311,14 @@ class OfflineTests(unittest.TestCase):
         self.assertTrue(a.handle("hello").startswith("Good "))
         self.assertIn("no AI model", a.handle("write a poem"))
 
+    def test_weather_units_command_changes_the_setting(self):
+        a, _, _ = make_assistant(mode="rules")
+        self.assertEqual(a.setting("weather_units"), "metric")
+        a.handle("use fahrenheit")
+        self.assertEqual(a.setting("weather_units"), "imperial")
+        a.handle("use celsius")
+        self.assertEqual(a.setting("weather_units"), "metric")
+
     def test_command_still_works_when_the_ai_is_down(self):
         a, _, _ = make_assistant(LLMError("overloaded"))
         with Recorder("open_app") as r:
@@ -386,7 +395,60 @@ class WebVersionTests(unittest.TestCase):
         self.assertEqual(a.state, {})
 
 
+class MatchingTests(unittest.TestCase):
+    def test_tasks_ask_before_choosing(self):
+        a, _, _ = make_assistant(mode="rules")
+        mom = a.memory.add_todo("Call mom")
+        bank = a.memory.add_todo("Call the bank")
+        for reply in (a.handle("mark call as done"), registry.run("delete_todo", {"which": "call"}, a).text):
+            self.assertIn("Which one", reply)
+            self.assertIn(f"#{mom} Call mom", reply)
+            self.assertIn(f"#{bank} Call the bank", reply)
+        self.assertEqual(len(a.memory.list_todos()), 2)
+        self.assertIn("No open task", a.handle("mark lunch as done"))
+        self.assertIn("No task", registry.run("delete_todo", {"which": "lunch"}, a).text)
+        self.assertIn("Marked done: Call mom", a.handle(f"mark #{mom} as done"))
+        self.assertIn("Removed: Call the bank", registry.run("delete_todo", {"which": "call"}, a).text)
+
+    def test_forget_asks_for_one_memory(self):
+        a, _, _ = make_assistant(mode="rules")
+        color = a.memory.remember("My car is blue")
+        insurance = a.memory.remember("My car insurance ends in May")
+        reply = a.handle("forget car")
+        self.assertIn("Which one", reply)
+        self.assertIn(f"#{color} My car is blue", reply)
+        self.assertIn(f"#{insurance} My car insurance ends in May", reply)
+        self.assertEqual(len(a.memory.list_memories()), 2)
+        self.assertIn("nothing saved", a.handle("forget bike"))
+        self.assertIn("Forgotten: My car is blue", a.handle(f"forget #{color}"))
+        self.assertTrue(registry.tools["forget"].needs_confirmation({"what": " ALL "}))
+        a.handle("forget everything")
+        self.assertIsNotNone(a.pending)
+        self.assertEqual(len(a.memory.list_memories()), 1)
+        a.handle("yes")
+        self.assertEqual(a.memory.list_memories(), [])
+
+
 class ReminderTests(unittest.TestCase):
+    def test_first_date_with_explicit_repeat(self):
+        cases = [
+            ("2027-01-02", "weekdays", "2027-01-04", "weekdays"),  # Saturday to Monday
+            ("2027-01-03", "weekdays", "2027-01-04", "weekdays"),  # Sunday to Monday
+            ("2027-01-01", "weekdays", "2027-01-01", "weekdays"),  # Friday stays Friday
+            ("2027-01-02", "daily", "2027-01-02", "daily"),
+            ("2027-01-31", "monthly", "2027-01-31", "monthly:31"),
+        ]
+        for day, repeat, expected, recurrence in cases:
+            with self.subTest(day=day, repeat=repeat):
+                reminder = call("set_reminder", text="standup", when=f"{day} 09:15", repeat=repeat)
+                a, _, _ = make_assistant(reminder, says("Done."))
+                with mock.patch("tools.productivity_tools.datetime") as clock:
+                    clock.now.return_value = datetime(2026, 12, 31, 12)
+                    a.handle("schedule standup")
+                row, = a.memory.list_reminders()
+                self.assertEqual(row["due_at"], f"{expected} 09:15:00")
+                self.assertEqual(row["recurrence"], recurrence)
+
     def test_reminder_and_snooze(self):
         a, _, events = make_assistant(mode="rules")
         a.handle("remind me to call mom in 10 minutes")
@@ -405,6 +467,14 @@ class ReminderTests(unittest.TestCase):
         self.assertIn("Cancelled", a.handle("cancel the timer"))
         self.assertEqual(a.memory.list_reminders(), [])
 
+    def test_cancel_named_timer(self):
+        a, _, _ = make_assistant(mode="rules")
+        a.handle("set a 5 minute timer for pasta")
+        a.handle("set a 5 minute timer for tea")
+        reply = a.handle("cancel the pasta timer")
+        self.assertIn("pasta", reply)
+        self.assertEqual([r["text"] for r in a.memory.list_reminders()], ["Timer finished: tea"])
+
     def test_cancel_asks_when_unclear(self):
         a, _, _ = make_assistant(mode="rules")
         a.handle("remind me to call mom at 6 pm")
@@ -413,6 +483,29 @@ class ReminderTests(unittest.TestCase):
         self.assertEqual(len(a.memory.list_reminders()), 2)
         a.handle("cancel reminder dad")
         self.assertEqual([r["text"] for r in a.memory.list_reminders()], ["Call mom"])
+
+
+class ListNotesTests(unittest.TestCase):
+    def test_all_notes_fit_without_older_line(self):
+        a, _, _ = make_assistant(mode="rules")
+        for i in range(15):
+            a.memory.add_note(f"note number {i + 1}")
+        reply = a.handle("show my notes")
+        self.assertIn("Your notes:", reply)
+        self.assertIn("note number 15", reply)
+        self.assertIn("note number 1", reply)
+        self.assertNotIn("older notes", reply)
+
+    def test_older_notes_are_counted(self):
+        a, _, _ = make_assistant(mode="rules")
+        for i in range(20):
+            a.memory.add_note(f"note number {i + 1}")
+        reply = a.handle("show my notes")
+        self.assertIn("5 older notes are not shown. Search for a word to find them.", reply)
+        self.assertIn("15 of 20 shown", reply)
+        self.assertIn("note number 20", reply)
+        self.assertIn("note number 6", reply)
+        self.assertNotIn("note number 5\n", reply)
 
 
 class VoiceTests(unittest.TestCase):

@@ -90,6 +90,23 @@ class TimeParseTests(unittest.TestCase):
         self.check("on 29 February at 9 AM", datetime(2028, 2, 29, 9, 0))
         self.check("on the 31st at 9 AM", datetime(2026, 12, 31, 9, 0))
 
+    def test_yearly_reminder_returns_to_leap_day(self):
+        due, recurrence = parse_when("every year on 29 February at 9 AM", self.now)
+        self.check("2028-02-29 09:00 yearly", due, recurrence)
+        self.assertEqual(describe_recurrence(recurrence), "every year")
+        for year, day in enumerate((29, 28, 28, 28, 29, 28), start=2028):
+            self.assertEqual(due, datetime(year, 2, day, 9, 0))
+            due = next_occurrence(due, recurrence, due)
+
+    def test_leap_day_is_remembered_before_catching_up(self):
+        due, recurrence = parse_when("on 29 February 2028 at 9 AM every year", datetime(2030, 1, 1))
+        self.assertEqual(due, datetime(2030, 2, 28, 9, 0))
+        self.assertEqual(next_occurrence(due, recurrence, datetime(2032, 1, 1)), datetime(2032, 2, 29, 9, 0))
+
+    def test_plain_yearly_keeps_february_28(self):
+        due = datetime(2031, 2, 28, 9, 0)
+        self.assertEqual(next_occurrence(due, "yearly", due), datetime(2032, 2, 28, 9, 0))
+
     def test_repeating(self):
         due = datetime(2026, 12, 31, 9, 0)
         self.assertEqual(next_occurrence(due, "daily", datetime(2027, 1, 5, 10, 0)), datetime(2027, 1, 6, 9, 0))
@@ -139,6 +156,20 @@ class RouterTests(unittest.TestCase):
         self.assertIsNone(router.match("convert -40 usd to inr"))
         self.assertIsNone(router.match("convert minus -40 c to f"))
 
+    def test_currency_sign_after_the_amount(self):
+        for text, sign, target in (("100€ to inr", "€", "inr"), ("100 € to usd", "€", "usd"),
+                                   ("100$ to inr", "$", "inr"), ("100 $ to usd", "$", "usd"),
+                                   ("100£ to inr", "£", "inr"), ("100₹ to usd", "₹", "usd"),
+                                   ("€100 to inr", "€", "inr")):
+            with self.subTest(text=text):
+                route = router.match(text)
+                self.assertIsNotNone(route)
+                self.assertEqual(route.tool, "convert_currency")
+                self.assertEqual(route.args, {"amount": 100.0, "from_currency": sign, "to_currency": target})
+                self.assertIsNotNone(registry.clean_args(registry.tools[route.tool], route.args))
+        self.assertEqual(router.match("10 lbs to kgs").tool, "convert_units")
+        self.assertIsNone(router.match("100€ to kg"))
+
     def test_time_unit_routes(self):
         for text, args in (
             ("convert 3 hours to minutes", {"value": 3.0, "from_unit": "hours", "to_unit": "minutes"}),
@@ -173,6 +204,38 @@ class RouterTests(unittest.TestCase):
                 self.assertEqual(result, output)
         self.assertIsNone(router.match("5 m/s to cm"))
 
+    def test_maths_commands_without_ai(self):
+        for text, answer in (("sqrt 16", "4"), ("5!", "120"), ("what is 5!", "120"),
+                             ("10 mod 3", "1"), ("3 + 4 =", "7")):
+            with self.subTest(text=text):
+                route = router.match(text)
+                self.assertIsNotNone(route)
+                self.assertEqual(route.tool, "calculate")
+                self.assertFalse(route.llm_preferred)
+                self.assertTrue(info.calculate(**route.args).endswith(f"= {answer}"))
+        self.assertEqual(router.match("take a screenshot!").tool, "take_screenshot")
+        self.assertEqual(router.match("volume 40!").args, {"action": "set", "value": 40})
+        self.assertIsNone(router.match("5 factorial examples"))
+    def test_weather_unit_routes(self):
+        for text in ("use fahrenheit", "Use Fahrenheit", "switch to fahrenheit", "turn on imperial",
+                     "set weather units to imperial", "change units to imperial"):
+            with self.subTest(text=text):
+                route = router.match(text)
+                self.assertIsNotNone(route)
+                self.assertEqual((route.tool, route.args), ("change_setting", {"key": "weather_units", "value": "imperial"}))
+                self.assertFalse(route.llm_preferred)
+        for text in ("use celsius", "Use Celsius", "switch to celsius", "use metric", "set weather units to metric"):
+            with self.subTest(text=text):
+                route = router.match(text)
+                self.assertIsNotNone(route)
+                self.assertEqual((route.tool, route.args), ("change_setting", {"key": "weather_units", "value": "metric"}))
+        self.assertIsNone(router.match("use fahrenheit to measure the oven"))
+        from config.settings import SETTING_CHOICES, coerce_setting
+        self.assertEqual(SETTING_CHOICES["weather_units"], ("metric", "imperial"))
+        self.assertEqual(coerce_setting("weather_units", "Imperial"), "imperial")
+        with self.assertRaises(ValueError):
+            coerce_setting("weather_units", "kelvin")
+
     def test_factorial_commands(self):
         for text, answer in (("5 factorial", "120"), ("what is 5 factorial", "120"),
                              ("calculate 0 factorial", "1"), ("How much is 6 factorial?", "720"),
@@ -186,6 +249,30 @@ class RouterTests(unittest.TestCase):
 
         for text in ("5 factorial examples", "explain 5 factorial", "5 factorials"):
             self.assertIsNone(router.match(text), text)
+
+    def test_snooze_durations(self):
+        for text, minutes in (("snooze", 10), ("snooze for 15 minutes", 15), ("snooze for 1 hour", 60),
+                              ("snooze for an hour", 60), ("snooze for half an hour", 30),
+                              ("snooze reminder for 2 hours", 120)):
+            with self.subTest(text=text):
+                route = router.match(text)
+                self.assertIsNotNone(route)
+                self.assertEqual(route.tool, "snooze_reminder")
+                self.assertEqual(route.args, {"minutes": minutes})
+                self.assertIsNotNone(registry.clean_args(registry.tools[route.tool], route.args))
+    def test_delete_note_and_todo_routes(self):
+        route = router.match("delete note 3")
+        self.assertEqual((route.tool, route.args), ("delete_note", {"note_id": 3}))
+        route = router.match("remove note number 3")
+        self.assertEqual((route.tool, route.args), ("delete_note", {"note_id": 3}))
+        route = router.match("delete task 2")
+        self.assertEqual((route.tool, route.args), ("delete_todo", {"which": "2"}))
+        route = router.match("remove milk from my to-do list")
+        self.assertEqual((route.tool, route.args), ("delete_todo", {"which": "milk"}))
+        for text in ("delete note 3", "delete task 2", "remove milk from my to-do list"):
+            r = router.match(text)
+            self.assertIsNotNone(registry.clean_args(registry.tools[r.tool], r.args), text)
+        self.assertIsNone(router.match("delete my notes"))
 
     def test_note_search_routes(self):
         for text, search in (
@@ -271,6 +358,39 @@ class RouterTests(unittest.TestCase):
                 self.assertEqual(script.requests, [])
                 self.assertEqual(len(a.memory.list_notes()), 4)  # read-only
 
+    def test_open_with_an_article_prefers_the_ai(self):
+        for text, name in (("open a new tab", "new tab"), ("open a bank account", "bank account"),
+                           ("launch a browser", "browser")):
+            with self.subTest(text=text):
+                route = router.match(text)
+                self.assertIsNotNone(route)
+                self.assertEqual((route.tool, route.args), ("open_app", {"name": name}))
+                self.assertTrue(route.llm_preferred)
+        for text, name in (("open notepad", "notepad"), ("open the calculator", "calculator"),
+                           ("open resume.pdf", "resume.pdf")):
+            with self.subTest(text=text):
+                route = router.match(text)
+                self.assertEqual((route.tool, route.args), ("open_app", {"name": name}))
+                self.assertFalse(route.llm_preferred)
+
+    def test_open_with_an_article_still_works_without_ai(self):
+        a, script, events = helpers.make_assistant(mode="rules")
+        with helpers.Recorder("open_app") as r:
+            a.handle("open a calculator")
+        self.assertEqual(r.calls, [("open_app", {"name": "calculator"})])
+        self.assertEqual(script.requests, [])
+    def test_date_question_wordings(self):
+        for text in ("what's the date", "what is the date today", "what day is it today", "what day is it",
+                     "today's date", "what's today's date", "what is the date"):
+            with self.subTest(text=text):
+                route = router.match(text)
+                self.assertIsNotNone(route, text)
+                self.assertEqual((route.tool, route.args), ("current_datetime", {}))
+        for text in ("what is the date of the exam", "what day is the meeting", "what date is the exam"):
+            with self.subTest(text=text):
+                route = router.match(text)
+                self.assertNotEqual(getattr(route, "tool", None), "current_datetime", text)
+
     def test_ai_needed(self):
         for text in ("tell me a joke", "open notepad and type hello", "explain quantum computing"):
             self.assertIsNone(router.match(text), text)
@@ -303,6 +423,25 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(args("roll two dice"), {"count": 2})
         self.assertEqual(args("next", playing=True), {"action": "next"})           # only while a song is loaded
 
+
+    def test_curly_apostrophes(self):
+        self.assertEqual(router.match("what\u2019s the time").tool, "current_datetime")
+        self.assertEqual(router.match("don\u2019t speak").args, {"action": "mute"})
+        self.assertEqual(router.match("what's the time").tool, "current_datetime")
+    def test_please_after_comma(self):
+        self.assertEqual(router.match("volume up, please").args, {"action": "up", "value": None})
+        self.assertEqual(router.match("take a screenshot, please").tool, "take_screenshot")
+        self.assertEqual(router.match("take a note buy milk, bread and eggs").args, {"content": "buy milk, bread and eggs"})
+    def test_name_capitalisation(self):
+        self.assertEqual(router.match("call me DJ").args["value"], "DJ")
+        self.assertEqual(router.match("my name is McDonald").args["value"], "McDonald")
+        self.assertEqual(router.match("my name is priya sharma").args["value"], "Priya Sharma")
+    def test_cancel_named_timer(self):
+        self.assertEqual(router.match("cancel the pasta timer").args, {"which": "pasta"})
+        self.assertEqual(router.match("cancel the timer").args, {"which": "timer"})
+        self.assertEqual(router.match("stop my timer").args, {"which": "timer"})
+        self.assertEqual(router.match("cancel timer").args, {"which": "timer"})
+        self.assertEqual(router.match("cancel the pasta timer").tool, "cancel_reminder")
 
 class CoinAndDiceTests(unittest.TestCase):
     def test_flip_coin(self):
@@ -478,6 +617,20 @@ class MemoryTests(unittest.TestCase):
         for vague in ("it", "that", "e", "about it", "%", "_"):
             self.assertEqual(self.m.forget(vague), 0, vague)            # "forget it" used to delete everything with "it"
         self.assertEqual(self.m.forget("tea"), 1)
+
+    def test_ambiguous_matches_leave_all_rows_alone(self):
+        self.m.add_todo("Call mom")
+        self.m.add_todo("Call the bank")
+        tasks = self.m.list_todos()
+        self.assertIsNone(self.m.complete_todo("call"))
+        self.assertIsNone(self.m.delete_todo("call"))
+        self.assertEqual(self.m.list_todos(include_done=True), tasks)
+
+        self.m.remember("My car is blue")
+        self.m.remember("My car insurance ends in May")
+        facts = self.m.list_memories()
+        self.assertEqual(self.m.forget("car"), 0)
+        self.assertEqual(self.m.list_memories(), facts)
 
     def test_todos(self):
         self.m.add_todo("Read it all")

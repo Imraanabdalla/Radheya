@@ -6,8 +6,9 @@ from __future__ import annotations
 import re
 from datetime import datetime, timedelta
 
-from core.memory import matching
-from core.timeparse import describe, describe_recurrence, duration_text, next_occurrence, parse_duration, parse_when
+from core.memory import forget_all_requested, matching
+from core.timeparse import (describe, describe_recurrence, duration_text, next_occurrence, parse_duration,
+                            parse_when, start_recurrence)
 from core.tools import P, ToolResult, tool
 from services.email_service import EMAIL_RE
 
@@ -27,7 +28,7 @@ def set_reminder(ctx, text: str, when: str, repeat: str = ""):
     if not due:
         return f"I couldn't understand the time '{when}'. Try 'in 10 minutes' or 'tomorrow at 9 am'."
     if repeat and not recurrence:
-        recurrence = f"monthly:{due.day}" if repeat == "monthly" and due.day > 28 else repeat
+        due, recurrence = start_recurrence(due, repeat)
     if due < datetime.now() - timedelta(minutes=1):
         if not recurrence:
             return f"That time ({due:%d %b %H:%M}) is in the past. When should I remind you?"
@@ -121,7 +122,12 @@ def list_notes(ctx, search: str = ""):
     notes = ctx.memory.list_notes(search)
     if not notes:
         return "No notes found."
-    return "Your notes:\n" + "\n".join(f"#{n['id']} {n['content'][:120]}" for n in notes[:15])
+    shown = notes[:15]
+    header = "Your notes" if len(notes) <= 15 else f"Your notes ({len(shown)} of {len(notes)} shown)"
+    text = header + ":\n" + "\n".join(f"#{n['id']} {n['content'][:120]}" for n in shown)
+    if len(notes) > 15:
+        text += f"\n{len(notes) - len(shown)} older notes are not shown. Search for a word to find them."
+    return text
 
 
 @tool("delete_note", "Delete a note by number.", {"note_id": P("integer", "Note number")}, ["note_id"], category="productivity")
@@ -152,20 +158,31 @@ def list_todos(ctx, include_done: bool = False):
     return f"{len(todos)} task{'s' * (len(todos) != 1)}:\n" + "\n".join(lines)
 
 
+def _which_one(rows: list[dict], key: str) -> ToolResult:
+    choices = "; ".join(f"#{r['id']} {r[key]}" for r in rows[:6])
+    return ToolResult(f"Which one do you mean? {choices}", final=True)
+
+
 @tool("complete_todo", "Mark a to-do as done (number or words from the task).",
       {"which": P("string", "Task number or text")}, ["which"], category="productivity")
 def complete_todo(ctx, which: str):
     t = ctx.memory.complete_todo(which)
+    if not t:
+        found = ctx.memory.match_todos(which)
+        return _which_one(found, "task") if len(found) > 1 else f"No open task matches '{which}'."
     ctx.emit("data_changed", table="todos")
-    return f"Marked done: {t['task']}" if t else f"No open task matches '{which}'."
+    return f"Marked done: {t['task']}"
 
 
 @tool("delete_todo", "Remove a to-do (number or words).", {"which": P("string", "Task number or text")},
       ["which"], category="productivity")
 def delete_todo(ctx, which: str):
     t = ctx.memory.delete_todo(which)
+    if not t:
+        found = ctx.memory.match_todos(which)
+        return _which_one(found, "task") if len(found) > 1 else f"No task matches '{which}'."
     ctx.emit("data_changed", table="todos")
-    return f"Removed: {t['task']}" if t else f"No task matches '{which}'."
+    return f"Removed: {t['task']}"
 
 
 # -------------------------------------------------------------- long memory
@@ -187,19 +204,18 @@ def recall_memories(ctx):
     return "Here's what I remember:\n" + "\n".join(f"#{m['id']} {m['fact']}" for m in mems)
 
 
-_EVERYTHING = ("everything", "all", "all memories")
-
-
 @tool("forget", "Delete remembered facts by number, matching words, or 'everything'.",
       {"what": P("string", "Memory id, text, or 'everything'")}, ["what"], category="memory",
-      confirm=lambda a: str(a.get("what", "")).lower() in _EVERYTHING, acts=True,
-      summary=lambda a: "delete ALL saved memories" if str(a.get("what", "")).lower() in _EVERYTHING else f"forget {a.get('what')}")
+      confirm=lambda a: forget_all_requested(str(a.get("what", ""))), acts=True,
+      summary=lambda a: "delete ALL saved memories" if forget_all_requested(str(a.get("what", ""))) else f"forget {a.get('what')}")
 def forget(ctx, what: str):
-    before = {m["id"]: m["fact"] for m in ctx.memory.list_memories()}
-    ctx.memory.forget(what)
-    gone = [before[i] for i in before.keys() - {m["id"] for m in ctx.memory.list_memories()}]
-    if not gone:
+    everything = forget_all_requested(what)
+    found = ctx.memory.list_memories() if everything else ctx.memory.find_memories(what)
+    if len(found) > 1 and not everything:
+        return _which_one(found, "fact")
+    if not found or not ctx.memory.forget(what if everything else found[0]["id"]):
         return f"I have nothing saved about '{what}'."
+    gone = [m["fact"] for m in found]
     ctx.emit("data_changed", table="memories")
     return f"Forgotten: {'; '.join(gone)}" if len(gone) <= 3 else f"Forgot {len(gone)} things."
 

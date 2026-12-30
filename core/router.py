@@ -35,9 +35,13 @@ class Route:
 
 def clean(text: str) -> str:
     t = text.strip()
+    t = t.replace("\u2019", "'").replace("\u2018", "'")
     t = FILLER.sub("", t)
-    t = re.sub(r"\s+(please|for me|right now)[.!?]*$", "", t, flags=re.I)
-    return t.strip().rstrip(".!?").strip()
+    t = re.sub(r"[\s,]+(please|for me|right now)[.!?]*$", "", t, flags=re.I)
+    t = t.strip()
+    if re.fullmatch(r"(?:what(?:'s| is) )?\d+(?:\.\d+)?!", t, flags=re.I):
+        return t                     # "5!" and "what is 5!" are maths, not a shouted sentence
+    return t.rstrip(".!?").strip()
 
 
 def _num(s: str | None) -> int | None:
@@ -121,6 +125,11 @@ def match(text: str, music_playing: bool = False) -> Route | None:
     m = re.fullmatch(r"(?:(?:switch|change) to |use |turn on |enable )?(?:the )?(dark|light) (?:mode|theme)", t)
     if m:
         return Route("change_setting", {"key": "theme", "value": m.group(1)})
+    m = (re.fullmatch(r"(?:use|switch to|turn on) (fahrenheit|celsius|imperial|metric)(?: units| degrees)?", t)
+         or re.fullmatch(r"(?:set|change) (?:the )?(?:weather )?(?:units? )?to (fahrenheit|celsius|imperial|metric)", t))
+    if m:
+        return Route("change_setting", {"key": "weather_units",
+                                        "value": "imperial" if m.group(1) in ("fahrenheit", "imperial") else "metric"})
     m = re.fullmatch(r"ask (claude|gpt|chatgpt|chat gpt|openai|gemini|ollama|local model|qwen|kimi|deepseek|groq|llama)[,:]? (.+)", t)
     if m:
         return Route("ask_model", {"provider": m.group(1), "question": raw[m.start(2):]})
@@ -153,7 +162,8 @@ def match(text: str, music_playing: bool = False) -> Route | None:
         return Route("change_setting", {"key": "wake_word", "value": m.group(1).strip()})
     m = re.fullmatch(r"(?:call me|my name is) (.+)", t)
     if m and len(m.group(1).split()) <= 3 and not _NOT_A_NAME.search(m.group(1)):
-        return Route("change_setting", {"key": "user_name", "value": raw[m.start(1):].strip().title()})
+        name = raw[m.start(1):].strip()
+        return Route("change_setting", {"key": "user_name", "value": name.title() if name.islower() else name})
     if re.fullmatch(r"(show|open)( my)? settings|what are (my|your) settings", t):
         return Route("show_settings", {})
     if re.fullmatch(r"(help|what can you do|what are your (features|commands|capabilities)|list (your )?commands)", t):
@@ -172,8 +182,9 @@ def match(text: str, music_playing: bool = False) -> Route | None:
         return Route("set_timer", {"duration": m["d"], "label": m["label"] or ""})
     if re.fullmatch(r"(?:how (?:much time|long) (?:is |do i have )?(?:left|remaining)|time (?:left|remaining))(?: (?:on|in|for) (?:the |my )?(?:.+ )?(?:timer|alarm|reminder))?", t):
         return Route("list_reminders", {})
-    if re.fullmatch(r"(?:cancel|delete|remove|stop|clear|turn off) (?:the |my |this )?(?:.+ )?timer", t):
-        return Route("cancel_reminder", {"which": "timer"})
+    m = re.fullmatch(r"(?:cancel|delete|remove|stop|clear|turn off) (?:the |my |this )?(?:(?P<name>.+) )?timer", t)
+    if m:
+        return Route("cancel_reminder", {"which": (m["name"] or "").strip() or "timer"})
     start = r"^(?:remind me|set (?:a |an |the |my )?(?:reminder|alarm)|create (?:a )?reminder|add (?:a )?reminder|wake me(?: up)?|alert me)\b"
     if re.match(start, t):
         due, _rec = parse_when(raw)
@@ -188,9 +199,10 @@ def match(text: str, music_playing: bool = False) -> Route | None:
         return Route("cancel_reminder", {"which": m.group(1) or "last"})
     if re.fullmatch(r"(cancel|delete|clear|remove) (all )?((of )?(my|the) )?(reminders|alarms|timers)", t):
         return Route("cancel_reminder", {"which": "all"})
-    m = re.fullmatch(r"snooze(?: (?:it|reminder))?(?: for)?(?: (\d+) ?(?:minutes?|mins?))?", t)
+    m = re.fullmatch(rf"snooze(?: (?:it|reminder))?(?: for)?(?: (?P<d>{DURATION}))?", t)
     if m:
-        return Route("snooze_reminder", {"minutes": _num(m.group(1)) or 10})
+        secs = parse_duration(m["d"] or "")
+        return Route("snooze_reminder", {"minutes": max(1, round(secs / 60)) if secs else 10})
 
     # ------------------------------------------------ notes / todos / memory
     m = re.fullmatch(r"(?:take|make|add|save|write) (?:a )?note(?: that| saying|:)? (.+)|note (?:down|that) (.+)", raw, flags=re.I)
@@ -203,6 +215,13 @@ def match(text: str, music_playing: bool = False) -> Route | None:
         search = _first(m).strip()
         if search:
             return Route("list_notes", {"search": search})
+    m = re.fullmatch(r"(?:delete|remove) (?:the |my )?note(?: (?:number|#))? (\d+)", t)
+    if m:
+        return Route("delete_note", {"note_id": int(m.group(1))})
+    m = (re.fullmatch(r"(?:delete|remove) (?:the |my )?(?:task|to ?-?do)(?: (?:number|#))? (\d+)", t)
+         or re.fullmatch(r"(?:delete|remove) (.+?) from (?:my |the )?(?:to ?-?do|task|todo)(?: list)?", raw, flags=re.I))
+    if m:
+        return Route("delete_todo", {"which": m.group(1).strip()})
     m = re.fullmatch(r"add (.+?) to (?:my |the )?(?:to ?-?do|task|todo)(?: list)?|add (?:a )?(?:task|to ?-?do)[:,]? (.+)", raw, flags=re.I)
     if m:
         return Route("add_todo", {"task": (m.group(1) or m.group(2)).strip()})
@@ -333,7 +352,13 @@ def match(text: str, music_playing: bool = False) -> Route | None:
     m = re.fullmatch(r"(?:open|launch|(?:start|run)(?! \w+ing\b| an? ))(?: the| my)? (.+?)(?: app| application| website| site)?", raw, flags=re.I)
     if m and len(m.group(1).split()) <= 6 and m.group(1).lower() not in _VAGUE \
             and not re.match(r"^(file|result|number)\b", m.group(1).lower()):
-        return Route("open_app", {"name": m.group(1).strip()})
+        name = m.group(1).strip()
+        article = re.match(r"^(?:a|an) +(.+)$", name, flags=re.I)
+        if article:
+            # "open a new tab" / "open a bank account" is a wish, not an app name:
+            # let the AI handle it when one is available; offline, drop the article.
+            return Route("open_app", {"name": article.group(1).strip()}, llm_preferred=True)
+        return Route("open_app", {"name": name})
     m = re.fullmatch(r"(?:force (?:close|quit|stop)|kill|terminate|end)(?: the)? (.+?)(?: app| application| process| task)", t) \
         or re.fullmatch(r"(?:force (?:close|quit|stop)|kill|terminate)(?: the)? (.+)", t)
     if m and len(m.group(1).split()) <= 4 and m.group(1) not in _VAGUE:
@@ -355,7 +380,7 @@ def match(text: str, music_playing: bool = False) -> Route | None:
             return Route("open_app", {"name": m.group(1)})
 
     # ------------------------------------------------ information
-    if re.fullmatch(r"(what('s| is) the )?time( is it)?( now)?|what time is it|tell me the time|(what('s| is) )?(today'?s )?date|what day is (it|today)|today'?s date", t):
+    if re.fullmatch(r"(what('s| is) the )?time( is it)?( now)?|what time is it|tell me the time|(what('s| is) )?(the )?(today'?s )?date( today)?|what day is (it|today)( today)?|today'?s date", t):
         return Route("current_datetime", {})
     if re.fullmatch(r"(flip|toss)( a)? coin", t):
         return Route("flip_coin", {})
@@ -375,9 +400,9 @@ def match(text: str, music_playing: bool = False) -> Route | None:
     m = re.fullmatch(r"(?:(?:tell me |read |show |get )?(?:the )?(?:latest |today'?s |top )?(?:news|headlines))(?: (?:about|on|regarding) (.+))?", t)
     if m:
         return Route("news", {"topic": m.group(1) or ""})
-    m = re.fullmatch(rf"(?:convert |what(?:'s| is) |how much is )?([$€£₹])? ?({_AMOUNT}) ?([a-z°/ ]*?) ?(?:to|in|into) ([a-z°/ ]+)", t)
-    if m and (m.group(1) or m.group(3)):
-        amount, source, target = _amount(m.group(2)), (m.group(1) or m.group(3)).strip(), m.group(4).strip()
+    m = re.fullmatch(rf"(?:convert |what(?:'s| is) |how much is )?([$€£₹])? ?({_AMOUNT}) ?([$€£₹])? ?([a-z°/ ]*?) ?(?:to|in|into) ([a-z°/ ]+)", t)
+    if m and (m.group(1) or m.group(3) or m.group(4)):
+        amount, source, target = _amount(m.group(2)), (m.group(1) or m.group(3) or m.group(4)).strip(), m.group(5).strip()
         if convert(amount, source, target) is not None:             # first: "10 pounds to kg" is a weight
             return Route("convert_units", {"value": amount, "from_unit": source, "to_unit": target})
         if source in CURRENCIES and target in CURRENCIES and not m.group(2).startswith(("-", "minus ")):
@@ -387,12 +412,12 @@ def match(text: str, music_playing: bool = False) -> Route | None:
         amount, source, target = _amount(m.group(2)), m.group(3).strip(), m.group(1).strip()
         if convert(amount, source, target) is not None:     # not "how many people in 2 cities"
             return Route("convert_units", {"value": amount, "from_unit": source, "to_unit": target})
-    maths = r"plus|minus|times|divided by|multiplied by|percent of|% of|squared|cubed|square root|to the power|raised to"
+    maths = r"plus|minus|times|divided by|multiplied by|percent of|% of|squared|cubed|square root|to the power|raised to|sqrt|mod(?:ulo)?"
     m = re.fullmatch(rf"(?:(?:what(?:'s| is)|calculate|compute|how much is) )?"
-                     rf"(?:[\d\s.,+\-*/x×÷()^%]+|.*\d.*(?:{maths}).*|.*(?:square root|factorial) of \d.*|\d+(?:\.\d+)?\s+factorial)", t)
+                     rf"(?:[\d\s.,+\-*/x×÷()^%!=]+|.*(?:{maths}).*|.*(?:square root|factorial) of \d.*|\d+(?:\.\d+)?\s+factorial)", t)
     is_date_or_phone = re.search(r"\d+[-/]\d+[-/]\d+", t) or re.fullmatch(r"\+?[\d\s-]{8,}", t)
-    words = re.sub(r"plus|minus|times|divided|by|multiplied|percent|of|squared|cubed|square|root|what|is|calculate|compute|how|much|sqrt|the|to|power|raised|factorial", "", t)
-    if m and re.search(r"\d", t) and re.search(rf"[+\-*/x×÷^%]|{maths}|factorial", t) and not re.search(r"[a-z]{2,}", words) and not is_date_or_phone:
+    words = re.sub(r"plus|minus|times|divided|by|multiplied|percent|of|squared|cubed|square|root|what|is|calculate|compute|how|much|sqrt|the|to|power|raised|factorial|modulo|mod", "", t)
+    if m and re.search(r"\d", t) and re.search(rf"[+\-*/x×÷^%!=]|{maths}|factorial", t) and not re.search(r"[a-z]{2,}", words) and not is_date_or_phone:
         return Route("calculate", {"expression": t})
     m = re.fullmatch(r"(?:define|meaning of|what(?:'s| is| does) the meaning of|what does (.+?) mean)( .+)?", t)
     if m:

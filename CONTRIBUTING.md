@@ -4,7 +4,9 @@ Bug reports, ideas and pull requests are welcome.
 
 ## Set up
 
-You need Python 3.12 (3.11 and 3.13 work too).
+You need Python 3.12 (3.11 and 3.13 work too). Python 3.14 and newer do not work yet, because some voice packages are missing there.
+
+### Windows
 
 ```bash
 git clone https://github.com/Owskar/Radheya.git
@@ -15,6 +17,22 @@ pip install -r requirements.txt -c requirements.lock
 copy .env.example .env
 python main.py
 ```
+
+### Linux and macOS
+
+On Linux, install the microphone library first (`portaudio19-dev` on Debian/Ubuntu). On macOS, use Homebrew: `brew install portaudio`. The README has the same instructions.
+
+```bash
+git clone https://github.com/Owskar/Radheya.git
+cd Radheya
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt -c requirements.lock
+cp .env.example .env
+python main.py
+```
+
+`requirements.lock` was made on Windows. If `pip install -r requirements.txt -c requirements.lock` fails on your system, install without the `-c requirements.lock` constraint and tell us which package versions worked in your pull request.
 
 You don't need an AI key to run the tests or to use the built-in commands.
 
@@ -27,9 +45,20 @@ python tests/run_all.py
 The tests need no microphone, API keys or internet, and they never touch your own `.env` or data.
 The web version's tests are skipped unless its packages are installed. Use a separate environment for them:
 
+Windows:
+
 ```bash
 py -3.12 -m venv .venv-server
 .venv-server\Scripts\activate
+pip install -r requirements-server.txt -c requirements-server.lock
+python tests/run_all.py
+```
+
+Linux and macOS:
+
+```bash
+python3.12 -m venv .venv-server
+source .venv-server/bin/activate
 pip install -r requirements-server.txt -c requirements-server.lock
 python tests/run_all.py
 ```
