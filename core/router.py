@@ -335,7 +335,13 @@ def match(text: str, music_playing: bool = False) -> Route | None:
     m = re.fullmatch(r"(?:open|launch|(?:start|run)(?! \w+ing\b| an? ))(?: the| my)? (.+?)(?: app| application| website| site)?", raw, flags=re.I)
     if m and len(m.group(1).split()) <= 6 and m.group(1).lower() not in _VAGUE \
             and not re.match(r"^(file|result|number)\b", m.group(1).lower()):
-        return Route("open_app", {"name": m.group(1).strip()})
+        name = m.group(1).strip()
+        article = re.match(r"^(?:a|an) +(.+)$", name, flags=re.I)
+        if article:
+            # "open a new tab" / "open a bank account" is a wish, not an app name:
+            # let the AI handle it when one is available; offline, drop the article.
+            return Route("open_app", {"name": article.group(1).strip()}, llm_preferred=True)
+        return Route("open_app", {"name": name})
     m = re.fullmatch(r"(?:force (?:close|quit|stop)|kill|terminate|end)(?: the)? (.+?)(?: app| application| process| task)", t) \
         or re.fullmatch(r"(?:force (?:close|quit|stop)|kill|terminate)(?: the)? (.+)", t)
     if m and len(m.group(1).split()) <= 4 and m.group(1) not in _VAGUE:
