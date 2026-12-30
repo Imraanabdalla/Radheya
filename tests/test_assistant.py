@@ -386,6 +386,40 @@ class WebVersionTests(unittest.TestCase):
         self.assertEqual(a.state, {})
 
 
+class MatchingTests(unittest.TestCase):
+    def test_tasks_ask_before_choosing(self):
+        a, _, _ = make_assistant(mode="rules")
+        mom = a.memory.add_todo("Call mom")
+        bank = a.memory.add_todo("Call the bank")
+        for reply in (a.handle("mark call as done"), registry.run("delete_todo", {"which": "call"}, a).text):
+            self.assertIn("Which one", reply)
+            self.assertIn(f"#{mom} Call mom", reply)
+            self.assertIn(f"#{bank} Call the bank", reply)
+        self.assertEqual(len(a.memory.list_todos()), 2)
+        self.assertIn("No open task", a.handle("mark lunch as done"))
+        self.assertIn("No task", registry.run("delete_todo", {"which": "lunch"}, a).text)
+        self.assertIn("Marked done: Call mom", a.handle(f"mark #{mom} as done"))
+        self.assertIn("Removed: Call the bank", registry.run("delete_todo", {"which": "call"}, a).text)
+
+    def test_forget_asks_for_one_memory(self):
+        a, _, _ = make_assistant(mode="rules")
+        color = a.memory.remember("My car is blue")
+        insurance = a.memory.remember("My car insurance ends in May")
+        reply = a.handle("forget car")
+        self.assertIn("Which one", reply)
+        self.assertIn(f"#{color} My car is blue", reply)
+        self.assertIn(f"#{insurance} My car insurance ends in May", reply)
+        self.assertEqual(len(a.memory.list_memories()), 2)
+        self.assertIn("nothing saved", a.handle("forget bike"))
+        self.assertIn("Forgotten: My car is blue", a.handle(f"forget #{color}"))
+        self.assertTrue(registry.tools["forget"].needs_confirmation({"what": " ALL "}))
+        a.handle("forget everything")
+        self.assertIsNotNone(a.pending)
+        self.assertEqual(len(a.memory.list_memories()), 1)
+        a.handle("yes")
+        self.assertEqual(a.memory.list_memories(), [])
+
+
 class ReminderTests(unittest.TestCase):
     def test_reminder_and_snooze(self):
         a, _, events = make_assistant(mode="rules")
