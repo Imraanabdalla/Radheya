@@ -18,7 +18,8 @@ Radheya understands these commands by itself: no API key, no AI model and no wai
 | `wake me up at 7` · `set an alarm for 6:30 am` | Sets an alarm | `set_reminder` |
 | `set a timer for 10 minutes` · `5 minute timer for pasta` | Starts a timer | `set_timer` |
 | `show my reminders` · `how much time is left` | Lists reminders and timers | `list_reminders` |
-| `snooze` · `snooze for 15 minutes` | Repeats the last reminder later (10 minutes if you don't say) | `snooze_reminder` |
+| `snooze` · `snooze for 15 minutes` · `snooze for 2 hours` | Repeats the last reminder later (10 minutes if you don't say) | `snooze_reminder` |
+| `move my dentist reminder to 5 pm` · `change reminder 3 to tomorrow at 9` | Moves a reminder | `change_reminder` |
 | `cancel reminder 3` · `cancel the timer` · `cancel all reminders` | Cancels them | `cancel_reminder` |
 
 Times can be written in many ways: `in 10 minutes`, `half past 6`, `tomorrow at 9`, `on friday at 10am`,
@@ -30,9 +31,11 @@ Times can be written in many ways: `in 10 minutes`, `half past 6`, `tomorrow at 
 |---|---|---|
 | `take a note buy a new charger` · `note that the wifi code changed` | Saves a note | `add_note` |
 | `show my notes` · `find charger in my notes` | Shows or searches your notes | `list_notes` |
+| `delete note 2` | Deletes a note | `delete_note` |
 | `add buy milk to my to-do list` | Adds a task | `add_todo` |
 | `show my to-do list` | Shows open tasks | `list_todos` |
 | `mark buy milk as done` · `complete task 2` | Finishes a task | `complete_todo` |
+| `delete buy milk from my to-do list` · `delete task 2` | Deletes a task | `delete_todo` |
 | `remember that my exam is on 20 March` **\*** | Remembers a fact about you | `remember` |
 | `what do you remember about me` | Shows what it remembers | `recall_memories` |
 | `forget my exam` | Deletes matching facts | `forget` |
@@ -41,9 +44,9 @@ Times can be written in many ways: `in 10 minutes`, `half past 6`, `tomorrow at 
 
 | Say or type | What it does | Tool |
 |---|---|---|
-| `what is 15% of 2400` · `25 * 4` · `square root of 144` · `5 factorial` | Calculates | `calculate` |
+| `what is 15% of 2400` · `25 * 4` · `square root of 144` · `sqrt 16` · `5!` · `10 mod 3` | Calculates | `calculate` |
 | `10 miles to km` · `-40 c to f` · `how many minutes in 2 hours` | Converts units | `convert_units` |
-| `100 dollars to rupees` · `€50 to inr` | Converts money at today's rate | `convert_currency` |
+| `100 dollars to rupees` · `100€ to inr` | Converts money at today's rate | `convert_currency` |
 | `flip a coin` | Heads or tails | `flip_coin` |
 | `roll a dice` · `roll 2 dice` | Rolls 1 to 10 dice | `roll_dice` |
 
@@ -54,6 +57,7 @@ Units: length, weight, volume, area, speed, time, data size and temperature.
 | Say or type | What it does | Tool |
 |---|---|---|
 | `what time is it` · `today's date` | Time and date | `current_datetime` |
+| `what time is it in London` | Time in another city | `world_time` |
 | `weather in Pune` · `weather in Pune tomorrow` · `will it rain` | Weather now, or a forecast | `weather` |
 | `news` · `news about cricket` | Headlines | `news` |
 | `define serendipity` · `what does serendipity mean` | Dictionary | `define_word` |
