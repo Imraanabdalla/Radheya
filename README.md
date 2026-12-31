@@ -5,6 +5,12 @@
 [![Tests](https://github.com/Owskar/Radheya/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Owskar/Radheya/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
+<p align="center">
+  <img src="docs/demo.gif" width="560" alt="Radheya sets a reminder, converts hours to minutes and finds a note at once, then shows an e-mail and asks before sending it">
+  <br>
+  <sub>Real app screens. The e-mail is an example.</sub>
+</p>
+
 > I've called my laptop *Radheya* since 2021. Then I taught it to listen.
 >
 > Radheya is another name for Karna, the loyal and generous hero of the Mahabharata.
