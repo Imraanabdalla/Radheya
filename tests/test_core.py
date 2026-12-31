@@ -10,7 +10,7 @@ from core.memory import ERROR_SOURCE, Memory
 from core.timeparse import describe_recurrence, duration_text, next_occurrence, parse_duration, parse_when, strip_time_phrases
 from core.tools import registry
 from services import info
-from tools.info_tools import flip_coin, roll_dice
+from tools.info_tools import flip_coin, roll_dice, random_number
 from utils.keys import parse_keys
 from utils.text import clean_for_speech, is_stop_command, md_to_html, strip_wake_word, yes_or_no
 from utils.units import convert
@@ -130,6 +130,9 @@ class RouterTests(unittest.TestCase):
         "what's the battery": "battery_status", "find my resume pdf": "find_files", "cancel the timer": "cancel_reminder",
         "remember to buy milk": "add_todo", "force close chrome": "close_app", "open resume.pdf": "open_app",
         "flip a coin": "flip_coin", "roll a dice": "roll_dice", "roll two dice": "roll_dice",
+        "random number": "random_number",
+        "pick a number": "random_number",
+        "pick a number between 1 and 10": "random_number",
     }
 
     def test_routes(self):
@@ -458,6 +461,8 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(args("roll a dice"), {"count": 1})
         self.assertEqual(args("roll two dice"), {"count": 2})
         self.assertEqual(args("next", playing=True), {"action": "next"})           # only while a song is loaded
+        self.assertEqual(args("random number"), {"lowest": 1, "highest": 100})
+        self.assertEqual(args("pick a number between 1 and 10"), {"lowest": 1, "highest": 10})          
 
 
     def test_curly_apostrophes(self):
@@ -553,6 +558,21 @@ class CoinAndDiceTests(unittest.TestCase):
     def test_dice_limit(self):
         for count in (0, 11, 50):
             self.assertEqual(roll_dice(None, count), "I can roll between 1 and 10 dice at once.")
+
+    def test_random_number(self):
+        with patch("random.randint", return_value=7):
+            self.assertEqual(random_number(None), "Your random number is 7!")
+            self.assertEqual(random_number(None, 1, 10), "Your random number is 7!")
+
+    def test_random_number_limits(self):
+        with patch("random.randint", return_value=10) as mocked:
+            result = random_number(None, 1, 10)
+            self.assertEqual(result, "Your random number is 10!")
+            mocked.assert_called_with(1, 10)
+
+    def test_random_number_reversed_range(self):
+        result = random_number(None, 10, 1)
+        self.assertIn("lowest number cannot be greater", result.lower())
 
 
 class TextTests(unittest.TestCase):

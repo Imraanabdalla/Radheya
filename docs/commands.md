@@ -49,6 +49,7 @@ Times can be written in many ways: `in 10 minutes`, `half past 6`, `tomorrow at 
 | `100 dollars to rupees` · `100€ to inr` | Converts money at today's rate | `convert_currency` |
 | `flip a coin` | Heads or tails | `flip_coin` |
 | `roll a dice` · `roll 2 dice` | Rolls 1 to 10 dice | `roll_dice` |
+| `random number` · `pick a number between 1 and 10` | Picks a random integer (default 1-100) | `random_number` |
 
 Units: length, weight, volume, area, speed, time, data size and temperature.
 

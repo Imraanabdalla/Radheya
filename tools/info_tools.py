@@ -46,6 +46,15 @@ def roll_dice(ctx, count: int = 1):
         return f"You rolled a {rolls[0]}!"
     return f"You rolled {', '.join(str(r) for r in rolls)}. Total: {sum(rolls)}."
 
+@tool("random_number", "Pick a random integer between a lowest and highest number (default 1-100).",
+      {"lowest": P("integer", "Lowest possible number"),
+       "highest": P("integer", "Highest possible number")},
+      category="info")
+def random_number(ctx, lowest: int = 1, highest: int = 100):
+    if lowest > highest:
+        return "The lowest number cannot be greater than the highest number. Please provide the range in the correct order."
+
+    return f"Your random number is {random.randint(lowest, highest)}!"
 
 @tool("weather", "Current weather or a forecast for a city (default city if omitted).",
       {"city": P("string", "City name"), "days": P("integer", "0 = now, 1-3 = forecast days")}, category="info")
