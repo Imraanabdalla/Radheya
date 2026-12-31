@@ -45,7 +45,7 @@ def reload_api_keys() -> None:
 
 
 APP_NAME = "Voice-Controlled PC Assistant"
-APP_VERSION = "2.2.1"
+APP_VERSION = "2.3.0"
 
 CONFIG_WARNINGS: list[str] = []
 
