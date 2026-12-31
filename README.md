@@ -156,6 +156,7 @@ API keys and preferences come from `.env`, which is never copied into the image.
 - **Barge-in:** while it speaks, only “stop”-type phrases (or the wake word) are accepted, and its own echo is ignored. **Headphones** give the best results.
 
 ### Add your own command in 10 lines
+For a beginner-friendly walkthrough of the tool registry, parameter validation, safety flags, and examples, see the [Custom Tools Guide](docs/custom-tools.md).
 ```python
 # tools/my_tools.py   (then add it to tools/__init__.py)
 from core.tools import P, tool
