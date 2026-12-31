@@ -88,7 +88,9 @@ def match(text: str, music_playing: bool = False) -> Route | None:
     if not t:
         return None
     compound = bool(re.search(r"\b(and then|then|and also|after that)\b", t)) or (
-        " and " in t and not re.match(r"^(add contact|remind|send|email|e-mail|mail|whatsapp|note|take a note|search)", t))
+        " and " in t
+        and not re.search(r"\bbetween\s+\d+\s+and\s+\d+\b", t)
+        and not re.match(r"^(add contact|remind|send|email|e-mail|mail|whatsapp|note|take a note|search)", t))
 
     # ------------------------------------------------ music / media
     if re.fullmatch(r"(stop|pause)( the)? (music|song|playback)|(stop|pause)", t) and music_playing:
@@ -410,6 +412,11 @@ def match(text: str, music_playing: bool = False) -> Route | None:
                    "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
         n = m.group(1) or "a"
         return Route("roll_dice", {"count": numbers.get(n) or int(n)})
+    m = re.fullmatch(r"(?:pick|choose|generate|give me|random)"r"(?: a)?(?: random)? number"r"(?: between (\d+) and (\d+))?",t)
+    if m:
+        lowest = int(m.group(1)) if m.group(1) else 1
+        highest = int(m.group(2)) if m.group(2) else 100
+        return Route("random_number",{"lowest": lowest, "highest": highest})
     m = re.fullmatch(r"(?:how(?:'s| is) the |what(?:'s| is) the )?(weather|temperature|forecast)(?: like)?(?: (?:in|at|for) ([a-z .'-]+?))?(?: (today|now|tomorrow|this week))?", t)
     if m:
         days = 3 if (m.group(1) == "forecast" or m.group(3) in ("tomorrow", "this week")) else 0
