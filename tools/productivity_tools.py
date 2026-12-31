@@ -55,11 +55,14 @@ def set_timer(ctx, duration: str, label: str = ""):
 
 @tool("list_reminders", "List upcoming reminders, alarms and timers.", category="productivity")
 def list_reminders(ctx):
-    rows = ctx.memory.list_reminders()
+    rows = ctx.memory.list_reminders(include_failed=True)
     if not rows:
         return "You have no upcoming reminders."
     lines = []
     for r in rows:
+        if r["status"] == "failed":
+            lines.append(f"#{r['id']} {r['text']} — delivery failed")
+            continue
         due = datetime.fromisoformat(r["due_at"])
         if r["text"].startswith(_TIMER):
             left = duration_text(max(1, round((due - datetime.now()).total_seconds())))
@@ -73,8 +76,9 @@ def list_reminders(ctx):
 @tool("cancel_reminder", "Cancel a reminder, alarm or timer.",
       {"which": P("string", "Its number, words from its text, 'timer', 'last' (newest) or 'all'")}, ["which"], category="productivity")
 def cancel_reminder(ctx, which: str):
-    rows = ctx.memory.list_reminders()
     key = which.strip().lower().lstrip("#")
+    # A failed occurrence must not obscure the active series when cancelling by name.
+    rows = ctx.memory.list_reminders(include_failed=key.isdigit() or key in ("all", "everything"))
     if key.isdigit():
         found = [r for r in rows if r["id"] == int(key)]
     elif key in ("all", "everything"):

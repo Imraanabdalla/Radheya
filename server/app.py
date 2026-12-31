@@ -332,7 +332,8 @@ def create_app(a: Assistant, auth: Auth, hub: EventHub | None = None) -> FastAPI
         m = a.memory
         if name == "reminders":
             return [{"id": r["id"], "text": r["text"], "when": describe(datetime.fromisoformat(r["due_at"])),
-                     "repeats": describe_recurrence(r["recurrence"])} for r in m.list_reminders()]
+                     "repeats": describe_recurrence(r["recurrence"]), "status": r["status"]}
+                    for r in m.list_reminders(include_failed=True)]
         read = {"todos": lambda: m.list_todos(include_done=True), "notes": m.list_notes,
                 "memories": m.list_memories, "contacts": m.list_contacts}.get(name)
         if not read:

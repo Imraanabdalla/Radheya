@@ -452,7 +452,7 @@ function show(name) {
 const heading = (name) => el('header', {}, el('h2', {}, PANELS[name][1]));
 const LISTS = {
   reminders: {placeholder: 'e.g. “pay the electricity bill tomorrow at 10 am” or “drink water every 2 hours”', button: 'Add reminder', empty: 'No upcoming reminders.',
-    detail: (r) => r.when + (r.repeats ? `, ${r.repeats}` : '')},
+    detail: (r) => (r.status === 'failed' ? 'Delivery failed · ' : '') + r.when + (r.repeats ? `, ${r.repeats}` : '')},
   todos: {placeholder: 'New task…', button: 'Add', empty: 'Nothing to do.', title: (t) => t.task, detail: (t) => t.due && `due ${t.due}`},
   notes: {placeholder: 'Quick note…', button: 'Save', empty: 'No notes yet.', title: (n) => n.content, detail: (n) => n.created_at.slice(0, 16)},
   memories: {placeholder: 'e.g. I prefer short answers', button: 'Remember', empty: 'Nothing saved about you yet.', title: (m) => m.fact},
