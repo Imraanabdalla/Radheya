@@ -420,7 +420,8 @@ def match(text: str, music_playing: bool = False) -> Route | None:
     m = re.fullmatch(r"(?:(?:tell me |read |show |get )?(?:the )?(?:latest |today'?s |top )?(?:news|headlines))(?: (?:about|on|regarding) (.+))?", t)
     if m:
         return Route("news", {"topic": m.group(1) or ""})
-    m = re.fullmatch(rf"(?:convert |what(?:'s| is) |how much is )?([$€£₹])? ?({_AMOUNT}) ?([$€£₹])? ?([a-z°/ ]*?) ?(?:to|in|into) ([a-z°/ ]+)", t)
+    # Do not split a unit at a separator; greediness also allows "in" as a source unit.
+    m = re.fullmatch(rf"(?:convert |what(?:'s| is) |how much is )?([$€£₹])? ?({_AMOUNT}) ?([$€£₹])? ?([a-z°/ ]*)(?<![a-z°/])(?:to|in|into) ([a-z°/ ]+)", t)
     if m and (m.group(1) or m.group(3) or m.group(4)):
         amount, source, target = _amount(m.group(2)), (m.group(1) or m.group(3) or m.group(4)).strip(), m.group(5).strip()
         if convert(amount, source, target) is not None:             # first: "10 pounds to kg" is a weight
