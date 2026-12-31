@@ -141,6 +141,21 @@ class RouterTests(unittest.TestCase):
             self.assertTrue(registry.clean_args(t, r.args) is not None, text)      # the tool accepts these arguments
             self.assertLessEqual(set(r.args), set(t.parameters["properties"]), text)
 
+    def test_reminder_text_is_not_cut_mid_word(self):
+        # "tomorrow", "tonight" and "today" all start with "to". Only a
+        # whole "to"/"about"/"for"/"that" after "remind me" may be removed.
+        for text, saved in (
+            ("remind me tomorrow to pay the bill at 5", "Pay the bill"),
+            ("remind me tonight to lock the door", "Lock the door"),
+            ("remind me today at 11 pm to call dad", "Call dad"),
+            ("remind me to call mom at 5 pm", "Call mom"),
+        ):
+            with self.subTest(text=text):
+                route = router.match(text)
+                self.assertIsNotNone(route)
+                self.assertEqual(route.tool, "set_reminder")
+                self.assertEqual(route.args["text"], saved)
+
     def test_negative_unit_conversions(self):
         for text, value in (
             ("Convert -40 c to f", -40.0),

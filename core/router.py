@@ -188,7 +188,7 @@ def match(text: str, music_playing: bool = False) -> Route | None:
     start = r"^(?:remind me|set (?:a |an |the |my )?(?:reminder|alarm)|create (?:a )?reminder|add (?:a )?reminder|wake me(?: up)?|alert me)\b"
     if re.match(start, t):
         due, _rec = parse_when(raw)
-        body = re.sub(start + r"\s*(?:to|about|for|that)?\s*", "", raw, flags=re.I)
+        body = re.sub(start + r"\s*(?:(?:to|about|for|that)\b)?\s*", "", raw, flags=re.I)
         what = strip_time_phrases(body) or ("Wake up" if re.search(r"\b(wake|alarm)\b", t) else "Reminder")
         return Route("set_reminder", {"text": what[:1].upper() + what[1:], "when": raw}, llm_preferred=due is None)
     if re.fullmatch(r"(what are|show|list|read)( me)?( all)?( my)?( upcoming)? (reminders|alarms|timers)( for today)?|do i have any (reminders|alarms)|"
