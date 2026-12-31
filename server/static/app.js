@@ -136,21 +136,25 @@ async function loadState() {
 
 // ----------------------------------------------------------------- events
 const clock = () => new Date().toTimeString().slice(0, 5);
+// An answer that arrives after the user opened another chat is stored in its own chat (see History), not shown here.
+const inShownChat = (e) => e.conversation_id == null || shown === null || e.conversation_id === shown;
 const on = {
   user(e) {
+    if (!inShownChat(e)) return;
     addMessage('user', e.text, {meta: `${clock()} · ${e.source === 'voice' ? '🎤 voice' : '⌨ typed'}`});
     if ($('title').textContent === 'New conversation') $('title').textContent = e.text.slice(0, 60);
   },
   assistant(e) {
-    addMessage('assistant', e.text, {id: e.id, meta: [clock(), e.model].filter(Boolean).join(' · '), image: e.image});
+    const here = inShownChat(e);
+    if (here) addMessage('assistant', e.text, {id: e.id, meta: [clock(), e.model].filter(Boolean).join(' · '), image: e.image});
     if (waitingForReply > 0) {
       waitingForReply -= 1;
-      speech.say(e.speak);
+      if (here) speech.say(e.speak);
     }
     if (panel === 'history') show(panel);
   },
   thinking(e) { setStatus({thinking: e.active}); },
-  confirm(e) { showQuestion(e.active ? e.text : null); },
+  confirm(e) { if (!e.active || inShownChat(e)) showQuestion(e.active ? e.text : null); },
   open_url(e) {
     if (/^https?:\/\//.test(e.url)) addMessage('assistant', '', {link: e});
   },

@@ -325,6 +325,40 @@ class ConversationTests(ServerCase):
         self.http.delete(self.url + f"/api/conversations/{old}")
         self.assertEqual(self.get("/api/state").json()["messages"], [])
 
+    def test_late_answer_stays_in_its_conversation(self):
+        self.serve()
+        started, release = threading.Event(), threading.Event()
+
+        def slow(messages, tools=None, cancel=None, **_):
+            started.set()
+            release.wait(5)
+            return says("Late answer")
+
+        self.a.llm.chat = slow
+        _, wait = self.events()
+        first = self.get("/api/state").json()["conversation"]["id"]
+        self.post("/api/chat", {"text": "slow question"})
+        self.assertTrue(started.wait(5))
+        second = self.post("/api/conversations").json()["id"]
+        release.set()
+        answer = wait("assistant")
+        self.assertEqual(answer["conversation_id"], first)          # the page doesn't show it in the new chat
+        self.assertEqual(self.get("/api/state").json()["messages"], [])
+        self.assertEqual([m["content"] for m in self.get(f"/api/conversations/{first}").json()], ["slow question", "Late answer"])
+        self.assertNotEqual(first, second)
+
+    def test_question_from_another_conversation_is_not_shown(self):
+        self.serve(call("send_email", to="Ritesh", subject="Hi", body="See you"))
+        self.a.memory.upsert_contact("Ritesh", "r@example.com")
+        self.a.email.configured = lambda: True
+        self.post("/api/chat", {"text": "email ritesh", "wait": True})
+        self.assertIn("Should I send", self.get("/api/state").json()["question"])
+        first = self.a.memory.conversation_id
+        self.a.memory.new_conversation()                            # another window opened a new chat
+        self.assertIsNone(self.get("/api/state").json()["question"])
+        self.a.memory.switch_conversation(first)
+        self.assertIn("Should I send", self.get("/api/state").json()["question"])
+
     def test_shutdown_with_open_windows(self):
         self.serve()
         self.events()

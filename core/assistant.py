@@ -66,6 +66,7 @@ class Pending:
     args: dict
     question: str
     expires: float
+    conversation_id: int | None = None                       # the chat it was asked in
 
 
 @dataclass
@@ -92,6 +93,8 @@ class Assistant:
         self.pending: Pending | None = None
         self.cancel = threading.Event()             # set = give up the current request
         self._busy = threading.Lock()
+        self._conversation_id: int | None = None    # the chat of the request being answered
+        self._turn_thread: threading.Thread | None = None   # the thread answering that request
         self._last_interaction = 0.0
         self._accept_until = 0.0                    # no wake word needed until then
         self._announcements: list[str] = []         # reminders that went off while we were busy
@@ -145,14 +148,22 @@ class Assistant:
     def new_conversation(self) -> None:
         self._set_pending(None)
         self.memory.new_conversation()
+        self._follow_own_switch()
         self.emit("conversation_reset")
 
     def open_conversation(self, conversation_id: int) -> bool:
         self._set_pending(None)
         ok = self.memory.switch_conversation(conversation_id)
         if ok:
+            self._follow_own_switch()
             self.emit("conversation_reset")
         return ok
+
+    def _follow_own_switch(self) -> None:
+        # "Start over and tell me ...": the request itself opened the chat, so its answer goes there.
+        # A switch by the user in the window or the browser runs on another thread and is not followed.
+        if self._turn_thread is threading.current_thread():
+            self._conversation_id = self.memory.conversation_id
 
     # ------------------------------------------------------------------ voice
     def say(self, text: str, interrupt: bool = True, full: bool = False) -> None:
@@ -254,18 +265,24 @@ class Assistant:
                 self.emit("status", text="Nothing to stop.")
                 return ""
         self.speaker.stop()
-        self.emit("user", text=text, source=source)
+        # The chat this request belongs to. The user may open another one before the answer arrives,
+        # so the question, the answer and any "Should I ...?" stay with this one.
+        cid = self.memory.conversation_id
+        self.emit("user", text=text, source=source, conversation_id=cid)
         with self._busy:                            # one request at a time, in order
             self.cancel.clear()
+            self._conversation_id, self._turn_thread = cid, threading.current_thread()
             self.emit("thinking", active=True)
             try:
-                reply = self._answer(text, source)
+                reply = self._answer(text, source, cid)
             finally:
+                self._turn_thread = None
                 self.emit("thinking", active=False)
+            cid = self._conversation_id             # a new chat if the request started one
             self.emit("assistant", id=reply.message_id, text=reply.text, image=reply.image, model=reply.model,
                       speak=clean_for_speech(reply.text if reply.speak is None else reply.speak,
                                              0 if reply.full else int(self.setting("max_spoken_chars"))),
-                      confirm=self.pending is not None)
+                      confirm=self.pending is not None, conversation_id=cid)
             if not self.cancel.is_set():
                 self.say(reply.text if reply.speak is None else reply.speak, full=reply.full)
             for announcement in self._announcements:
@@ -274,21 +291,28 @@ class Assistant:
             self._last_interaction = time.time()
         return reply.text
 
-    def _answer(self, text: str, source: str) -> Reply:
-        history, untrusted = self.memory.context(int(self.setting("history_turns")))
-        self.memory.add_message("user", text, source)
+    def _answer(self, text: str, source: str, cid: int) -> Reply:
+        history, untrusted = self.memory.context(int(self.setting("history_turns")), cid)
+        self.memory.add_message("user", text, source, conversation_id=cid)
         try:
             reply = self._process(text, history, untrusted)
         except Exception as e:  # noqa: BLE001
             log.exception("Turn failed")
             reply = Reply(f"Sorry, something went wrong: {e}", source=ERROR_SOURCE)
-        reply.message_id = self.memory.add_message("assistant", reply.text, reply.source, reply.untrusted)
+        cid = self._conversation_id or cid          # the request may have started a new chat
+        reply.message_id = self.memory.add_message("assistant", reply.text, reply.source, reply.untrusted,
+                                                   conversation_id=cid)
+        if reply.message_id is None:
+            log.info("The conversation was deleted before the answer arrived; the answer was not stored.")
         return reply
 
     # ------------------------------------------------------------ processing
     def _process(self, text: str, history: list[dict], untrusted: bool = False) -> Reply:
         """untrusted: the history may contain text written by strangers, so the AI's actions need a yes."""
         waiting, self.pending = self.pending, None
+        if waiting and waiting.conversation_id not in (None, self._conversation_id):
+            self.emit("confirm", active=False, conversation_id=waiting.conversation_id)
+            waiting = None                          # asked in another chat: it can't be answered from here
         if waiting:
             self.emit("confirm", active=False)
             answer = yes_or_no(text) if time.time() < waiting.expires else None
@@ -433,14 +457,15 @@ class Assistant:
             "\n\n*(I'm asking because this chat contains text from outside, such as a web page or an e-mail. A new chat ends these questions.)*"
         text = f"{done}{question}" + (f"\n\n{detail.strip()}" if detail.strip() else "") + why + \
             "\n\nSay **yes** to confirm or **no** to cancel."
-        self._set_pending(Pending(turn, call, args, question, time.time() + CONFIRM_SECONDS))
+        self._set_pending(Pending(turn, call, args, question, time.time() + CONFIRM_SECONDS, self._conversation_id))
         # "Say yes or no" is not spoken: the microphone would hear its own "yes".
         return Reply(text, speak=" ".join(filter(None, (question, args.get("_speak")))), source=f"confirm:{call.name}")
 
     def _set_pending(self, pending: Pending | None) -> None:
         had_one, self.pending = self.pending is not None, pending
         if pending:
-            self.emit("confirm", active=True, text=pending.question, tool=pending.call.name)
+            self.emit("confirm", active=True, text=pending.question, tool=pending.call.name,
+                      conversation_id=pending.conversation_id)
         elif had_one:
             self.emit("confirm", active=False)
 

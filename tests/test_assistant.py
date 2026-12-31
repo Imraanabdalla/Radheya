@@ -303,6 +303,108 @@ class StopTests(unittest.TestCase):
         self.assertEqual(script.requests, [])
 
 
+class ConversationSwitchTests(unittest.TestCase):
+    """The user changes the chat while the AI is still working on an answer."""
+
+    def slow_assistant(self, answer):
+        a, script, events = make_assistant()
+        started, release = threading.Event(), threading.Event()
+
+        def slow(messages, tools=None, cancel=None, **_):
+            script.requests.append({"messages": [dict(m) for m in messages]})
+            started.set()
+            release.wait(5)
+            return answer
+
+        a.llm.chat = slow
+        return a, script, events, started, release
+
+    def ask_and_switch(self, a, started, release, switch, text="what is the plan?"):
+        replies = []
+        t = threading.Thread(target=lambda: replies.append(a.handle(text)))
+        t.start()
+        self.assertTrue(started.wait(5))
+        switch()
+        release.set()
+        t.join(5)
+        self.assertFalse(t.is_alive())
+        return replies
+
+    @staticmethod
+    def texts(a, cid):
+        return [m["content"] for m in a.memory.recent_messages(50, cid)]
+
+    def test_answer_stays_in_its_chat_after_a_new_chat(self):
+        a, _, events, started, release = self.slow_assistant(says("Here is the plan."))
+        first = a.memory.conversation_id
+        self.ask_and_switch(a, started, release, a.new_conversation)
+        second = a.memory.conversation_id
+        self.assertNotEqual(first, second)
+        self.assertEqual(self.texts(a, first), ["what is the plan?", "Here is the plan."])
+        self.assertEqual(self.texts(a, second), [])
+        answer = [d for k, d in events if k == "assistant"][-1]
+        self.assertEqual(answer["conversation_id"], first)       # the window and the browser can tell
+        self.assertEqual([d["conversation_id"] for k, d in events if k == "user"], [first])
+
+    def test_answer_stays_in_its_chat_after_opening_another(self):
+        a, script, _, started, release = self.slow_assistant(says("Here is the plan."))
+        other = a.memory.conversation_id
+        a.memory.add_message("user", "old question")
+        a.memory.add_message("assistant", "old answer")
+        first = a.memory.new_conversation()
+        self.ask_and_switch(a, started, release, lambda: a.open_conversation(other))
+        self.assertEqual(a.memory.conversation_id, other)
+        self.assertEqual(self.texts(a, first), ["what is the plan?", "Here is the plan."])
+        self.assertEqual(self.texts(a, other), ["old question", "old answer"])
+        # The next question in the other chat doesn't see the stray answer.
+        a.llm.chat = script
+        script.answers.append(says("ok"))
+        a.handle("and now?")
+        sent = [m["content"] for m in script.requests[-1]["messages"][1:]]
+        self.assertEqual(sent, ["old question", "old answer", "and now?"])
+
+    def test_answer_for_a_deleted_chat_is_dropped(self):
+        a, _, _, started, release = self.slow_assistant(says("Here is the plan."))
+        first = a.memory.conversation_id
+
+        def delete():
+            a.memory.delete_conversation(first)
+            a.new_conversation()
+
+        replies = self.ask_and_switch(a, started, release, delete)
+        self.assertEqual(replies, ["Here is the plan."])
+        self.assertEqual(self.texts(a, a.memory.conversation_id), [])
+        self.assertEqual(self.texts(a, first), [])
+
+    def test_a_request_that_starts_a_new_chat_answers_there(self):
+        # "Start over and ...": the request opens the chat itself, so its answer belongs there.
+        a, _, events = make_assistant(call("new_conversation"), says("Paris."))
+        first = a.memory.conversation_id
+        self.assertEqual(a.handle("start over and tell me the capital of France"), "Paris.")
+        second = a.memory.conversation_id
+        self.assertNotEqual(first, second)
+        self.assertEqual(self.texts(a, second), ["Paris."])
+        self.assertEqual(self.texts(a, first), ["start over and tell me the capital of France"])
+        answer = [d for k, d in events if k == "assistant"][-1]
+        self.assertEqual(answer["conversation_id"], second)
+
+    def test_a_question_from_another_chat_is_not_answered_here(self):
+        a, _, events, started, release = self.slow_assistant(call("send_email", to="Ritesh", subject="Hi", body="See you"))
+        a.memory.upsert_contact("Ritesh", "r@example.com")
+        a.email.configured = lambda: True
+        sent = []
+        a.email.send = lambda *args: sent.append(args) or "E-mail sent."
+        first = a.memory.conversation_id
+        self.ask_and_switch(a, started, release, a.new_conversation, text="email ritesh")
+        self.assertIsNotNone(a.pending)                          # asked in the first chat
+        confirm = [d for k, d in events if k == "confirm" and d.get("active")][-1]
+        self.assertEqual(confirm["conversation_id"], first)
+        a.memory.set_setting("routing_mode", "rules")
+        a.handle("yes")                                          # said in the second chat
+        self.assertEqual(sent, [])
+        self.assertIsNone(a.pending)
+
+
 class OfflineTests(unittest.TestCase):
     def test_commands_and_small_talk(self):
         a, _, _ = make_assistant(mode="rules")
