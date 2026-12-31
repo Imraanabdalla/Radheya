@@ -234,6 +234,13 @@ automation, or voice technology? Come build with us!
 Ideas, bug reports, documentation improvements,
 and pull requests are always welcome.
 
+## ⭐ Enjoying Radheya?
+
+If you find Radheya useful or believe in the future of open-source AI desktop assistants,
+consider starring this repository.
+
+Your support helps more developers discover Radheya and motivates us to keep improving it.
+
 ## 📄 License
 
 [MIT](LICENSE)
