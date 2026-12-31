@@ -201,6 +201,27 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(registry.tools["convert_units"].func(None, 3, "hours", "minutes"),
                          "3 hours = 180 minutes")
 
+    def test_conversion_separator_is_a_complete_word(self):
+        for text, value, source, target, output in (
+            ("90 min to hours", 90, "min", "hours", "90 min = 1.5 hours"),
+            ("90min to hours", 90, "min", "hours", "90 min = 1.5 hours"),
+            ("90 minutes to hours", 90, "minutes", "hours", "90 minutes = 1.5 hours"),
+            ("10 min to seconds", 10, "min", "seconds", "10 min = 600 seconds"),
+            ("30 min in hours", 30, "min", "hours", "30 min = 0.5 hours"),
+            ("90 min into hours", 90, "min", "hours", "90 min = 1.5 hours"),
+            ("5 inch to cm", 5, "inch", "cm", "5 inch = 12.7 cm"),
+            ("5 in to cm", 5, "in", "cm", "5 in = 12.7 cm"),
+            ("10 kg in lbs", 10, "kg", "lbs", "10 kg = 22.0462 lbs"),
+        ):
+            with self.subTest(text=text):
+                route = router.match(text)
+                self.assertIsNotNone(route)
+                self.assertEqual(route.tool, "convert_units")
+                self.assertEqual(route.args, {"value": value, "from_unit": source, "to_unit": target})
+                self.assertIsNotNone(registry.clean_args(registry.tools[route.tool], route.args))
+                self.assertEqual(registry.tools[route.tool].func(None, **route.args), output)
+        self.assertIsNone(router.match("90 minto hours"))
+
     def test_speed_unit_routes(self):
         for text, expected_args, output in (
             ("10 mph to kmh", {"value": 10.0, "from_unit": "mph", "to_unit": "kmh"}, "10 mph = 16.0934 kmh"),
