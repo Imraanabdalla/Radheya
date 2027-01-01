@@ -138,12 +138,13 @@ def _recurrence(s: _Scan) -> tuple[str, str]:
     if m:
         days = sorted({_DAY3.index(d[:3]) for d in re.findall(rf"{_DAY}|{_DAY_SHORT}", (m.group(1) or m.group(2)).lower())})
         return ("weekly", f"day:{days[0]}") if len(days) == 1 else ("days:" + ",".join(map(str, days)), "")
-    m = s.take(r"\b(?:every|each)\s+([1-9]\d{0,2})\s+(month|year)s?\b")
+    m = s.take(r"\b(?:every|each)\s+([1-9]\d{0,2})\s+(month|year)s?\b(?!\s+(?:on|from|starting)\b)")
     if m:
         count, unit = int(m[1]), m[2].lower()
         if count <= (120 if unit == "month" else 10):
             return f"{unit}s:{count}", ""
-    m = s.take(r"\b(?:every|each)\s+(?:month\s+on\s+(?:the\s+)?)?([1-9]|[12]\d|3[01])(?:st|nd|rd|th)\b")
+    m = s.take(r"\b(?:every|each)\s+(?:month\s+on\s+(?:the\s+)?)?([1-9]|[12]\d|3[01])(?:st|nd|rd|th)\b"
+               rf"(?!\s+(?:and|of|hours?|days?|weeks?|months?|years?|{_DAY}|{_DAY_SHORT}|{_MONTH})\b)")
     if m:
         return f"monthly:{m[1]}", ""
     for word, name in (("hour", "hourly"), ("week", "weekly"), ("month", "monthly"), ("year", "yearly")):
