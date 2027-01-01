@@ -470,8 +470,8 @@ const showList = attempt(async (name) => {
   let form = $('panel').querySelector('form');           // keep what is being typed
   if (!form) {
     form = name === 'contacts'
-      ? el('form', {className: 'entry'}, el('input', {name: 'name', placeholder: 'Name', required: true}),
-        el('input', {name: 'email', type: 'email', placeholder: 'E-mail'}), el('input', {name: 'phone', type: 'tel', placeholder: 'Phone'}), el('button', {className: 'primary'}, 'Save'))
+      ? el('form', {className: 'entry'}, el('input', {name: 'name', placeholder: 'Name', 'aria-label': 'Name', required: true}),
+        el('input', {name: 'email', type: 'email', placeholder: 'E-mail', 'aria-label': 'E-mail'}), el('input', {name: 'phone', type: 'tel', placeholder: 'Phone', 'aria-label': 'Phone'}), el('button', {className: 'primary'}, 'Save'))
       : el('form', {className: 'entry'}, el('input', {name: 'text', placeholder: spec.placeholder, 'aria-label': spec.button, required: true}),
         el('button', {className: 'primary'}, spec.button));
     form.addEventListener('submit', attempt(async (event) => {
