@@ -404,7 +404,12 @@ def reminder_times(text: str) -> tuple[str, ...]:
     pair = _CLOCK_PAIR.search(text)
     if not pair or re.search(r"\bbetween\s*$", text[:pair.start()], re.I):
         return (text,)
-    return tuple(text[:pair.start()] + clock + text[pair.end():] for clock in pair.groups())
+    first, second = (text[:pair.start()] + clock + text[pair.end():] for clock in pair.groups())
+    # If an earlier clock schedules both copies, the pair belongs to the task.
+    now = datetime.now()
+    if parse_when(first, now) == parse_when(second, now):
+        return (text,)
+    return first, second
 
 
 def strip_time_phrases(text: str) -> str:
