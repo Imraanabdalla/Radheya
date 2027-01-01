@@ -166,6 +166,7 @@ All commands that work without an AI key: **[docs/commands.md](docs/commands.md)
 New to the code? **[How Radheya works](docs/how-it-works.md)** follows a message step by step and shows which file to open.
 
 ### Add your own command in 10 lines
+For a beginner-friendly walkthrough of the tool registry, parameter validation, safety flags, and examples, see the [Custom Tools Guide](docs/custom-tools.md).
 ```python
 # tools/my_tools.py   (then add it to tools/__init__.py)
 from core.tools import P, tool
@@ -244,3 +245,8 @@ Your support helps more developers discover Radheya and motivates us to keep imp
 ## 📄 License
 
 [MIT](LICENSE)
+
+## Custom Tools Guide
+
+For a beginner-friendly walkthrough of the tool registry, parameter validation, and examples, see [Custom Tools Guide](docs/custom-tools.md).
+
