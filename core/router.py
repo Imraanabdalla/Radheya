@@ -417,10 +417,15 @@ def match(text: str, music_playing: bool = False) -> Route | None:
         lowest = int(m.group(1)) if m.group(1) else 1
         highest = int(m.group(2)) if m.group(2) else 100
         return Route("random_number",{"lowest": lowest, "highest": highest})
-    m = re.fullmatch(r"(?:how(?:'s| is) the |what(?:'s| is) the )?(weather|temperature|forecast)(?: like)?(?: (?:in|at|for) ([a-z .'-]+?))?(?: (today|now|tomorrow|this week))?", t)
+    day_words = r"(today|now|tomorrow|this week)"
+    m = re.fullmatch(r"(?:how(?:'s| is) the |what(?:'s| is) the )?(weather|temperature|forecast)(?: like)?"
+                     rf"(?: (?:for )?{day_words})?(?: (?:in|at|for) ([a-z .'-]+?))?(?: {day_words})?", t)
     if m:
-        days = 3 if (m.group(1) == "forecast" or m.group(3) in ("tomorrow", "this week")) else 0
-        return Route("weather", {"city": (m.group(2) or "").strip().title(), "days": days})
+        city, day = (m.group(3) or "").strip(), m.group(2) or m.group(4)
+        if re.fullmatch(day_words, city):               # "weather for tomorrow": a day, not a city
+            city, day = "", day or city
+        days = 3 if (m.group(1) == "forecast" or day in ("tomorrow", "this week")) else 0
+        return Route("weather", {"city": city.title(), "days": days})
     m = re.fullmatch(r"(?:will it rain|is it (?:going to )?rain(?:ing)?)(?: (?:in|at) ([a-z .'-]+?))?(?: today| tomorrow)?", t)
     if m:
         return Route("weather", {"city": (m.group(1) or "").title(), "days": 2})
