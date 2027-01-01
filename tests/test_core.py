@@ -104,6 +104,15 @@ class TimeParseTests(unittest.TestCase):
             self.assertEqual(next_occurrence(due, repeat, due), second)
         self.assertEqual(strip_time_phrases("every 3 months to change the filter"), "change the filter")
 
+    def test_calendar_repeats_leave_longer_phrases_intact(self):
+        march = datetime(2027, 3, 15, 9)
+        self.check("every 2nd day to water plants", None)
+        self.check("every 2nd monday to clean", datetime(2026, 12, 14, 9))
+        self.check("every 15th of march to celebrate", march)
+        self.check("every 1st and 15th to pay", None)
+        for word in ("starting", "from", "on"):
+            self.check(f"every 3 months {word} 15 march to pay", march)
+
     def test_monthly_ordinals(self):
         self.assertEqual(parse_when("every 15th at 4 pm", self.now)[0], datetime(2026, 12, 15, 16))
         due, repeat = parse_when("every 31st", datetime(2027, 2, 4))
