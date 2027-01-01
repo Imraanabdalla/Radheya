@@ -159,6 +159,26 @@ class RouterTests(unittest.TestCase):
                 self.assertEqual(route.tool, "set_reminder")
                 self.assertEqual(route.args["text"], saved)
 
+    def test_two_daily_clocks_share_the_task(self):
+        from unittest.mock import Mock
+        from tools.productivity_tools import set_reminder
+
+        for request, task, hours in (
+            ("remind me every day at 8 am and 8 pm to take medicine", "Take medicine", [8, 20]),
+            ("remind me to stretch daily at 09:00 and 17:00", "Stretch", [9, 17]),
+            ("remind me to call mom and dad at 5 pm", "Call mom and dad", [17]),
+            ("remind me at 6 pm to book the 7 pm and 9 pm shows", "Book the 7 pm and 9 pm shows", [18]),
+            ("remind me at 5 pm that shops open at 9 am and 6 pm", "Shops open at 9 am and 6 pm", [17]),
+        ):
+            with self.subTest(request=request):
+                route = router.match(request)
+                self.assertEqual(route.args["text"], task)
+                ctx = Mock()
+                set_reminder(ctx, **route.args)
+                saved = [call.args for call in ctx.memory.add_reminder.call_args_list]
+                self.assertEqual([(label, due.hour, repeat) for label, due, repeat in saved],
+                                 [(task, hour, "daily" if len(hours) == 2 else "") for hour in hours])
+
     def test_negative_unit_conversions(self):
         for text, value in (
             ("Convert -40 c to f", -40.0),

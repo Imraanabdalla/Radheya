@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 
 from core.memory import forget_all_requested, matching
 from core.timeparse import (describe, describe_recurrence, duration_text, next_occurrence, parse_duration,
-                            parse_when, shift_when, start_recurrence)
+                            parse_when, reminder_times, shift_when, start_recurrence)
 from core.tools import P, ToolResult, tool
 from services.email_service import EMAIL_RE
 
@@ -24,19 +24,28 @@ _REPEATS = ["daily", "weekdays", "weekly", "monthly", "yearly", "hourly"]
        "repeat": P("string", "Only for reminders that repeat; leave it out otherwise", enum=_REPEATS)},
       ["text", "when"], category="productivity")
 def set_reminder(ctx, text: str, when: str, repeat: str = ""):
-    due, recurrence = parse_when(when)
-    if not due:
-        return f"I couldn't understand the time '{when}'. Try 'in 10 minutes' or 'tomorrow at 9 am'."
-    if repeat and not recurrence:
-        due, recurrence = start_recurrence(due, repeat)
-    if due < datetime.now() - timedelta(minutes=1):
-        if not recurrence:
-            return f"That time ({due:%d %b %H:%M}) is in the past. When should I remind you?"
-        due = next_occurrence(due, recurrence, datetime.now())
-    rid = ctx.memory.add_reminder(text.strip() or "Reminder", due, recurrence)
+    now = datetime.now()
+    schedules = []
+    for phrase in reminder_times(when):
+        due, recurrence = parse_when(phrase, now)
+        if not due:
+            return f"I couldn't understand the time '{when}'. Try 'in 10 minutes' or 'tomorrow at 9 am'."
+        if repeat and not recurrence:
+            due, recurrence = start_recurrence(due, repeat)
+        if due < now - timedelta(minutes=1):
+            if not recurrence:
+                return f"That time ({due:%d %b %H:%M}) is in the past. When should I remind you?"
+            due = next_occurrence(due, recurrence, now)
+        if (due, recurrence) not in schedules:
+            schedules.append((due, recurrence))
+
+    messages = []
+    for due, recurrence in schedules:
+        rid = ctx.memory.add_reminder(text.strip() or "Reminder", due, recurrence)
+        rep = f", repeating {describe_recurrence(recurrence)}" if recurrence else ""
+        messages.append(f"Reminder #{rid} set: '{text}' {describe(due)}{rep}.")
     ctx.emit("data_changed", table="reminders")
-    rep = f", repeating {describe_recurrence(recurrence)}" if recurrence else ""
-    return f"Reminder #{rid} set: '{text}' {describe(due)}{rep}."
+    return " ".join(messages)
 
 
 @tool("set_timer", "Start a countdown timer.",

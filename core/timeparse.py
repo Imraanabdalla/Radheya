@@ -395,8 +395,26 @@ def shift_when(when: str, base: datetime, now: datetime | None = None) -> dateti
     return due
 
 
+_CLOCK_TIME = rf"(?:\b(?:0?[1-9]|1[0-2])(?::[0-5]\d)?\s*{_AMPM}|\b(?:[01]?\d|2[0-3]):[0-5]\d\b)"
+_CLOCK_PAIR = re.compile(rf"({_CLOCK_TIME})\s+and\s+(?:at\s+)?({_CLOCK_TIME})", re.I)
+
+
+def reminder_times(text: str) -> tuple[str, ...]:
+    """Give each explicit clock its own copy of the shared task and date."""
+    pair = _CLOCK_PAIR.search(text)
+    if not pair or re.search(r"\bbetween\s*$", text[:pair.start()], re.I):
+        return (text,)
+    first, second = (text[:pair.start()] + clock + text[pair.end():] for clock in pair.groups())
+    # If an earlier clock schedules both copies, the pair belongs to the task.
+    now = datetime.now()
+    if parse_when(first, now) == parse_when(second, now):
+        return (text,)
+    return first, second
+
+
 def strip_time_phrases(text: str) -> str:
     """Remove the time part from 'call mom in 10 minutes' → 'call mom'."""
+    text = reminder_times(text)[0]
     _, _, spans = _read(text, datetime.now().replace(microsecond=0))
     out, pos = [], 0
     for start, end in sorted(spans):
