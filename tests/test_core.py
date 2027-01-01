@@ -167,6 +167,8 @@ class RouterTests(unittest.TestCase):
             ("remind me every day at 8 am and 8 pm to take medicine", "Take medicine", [8, 20]),
             ("remind me to stretch daily at 09:00 and 17:00", "Stretch", [9, 17]),
             ("remind me to call mom and dad at 5 pm", "Call mom and dad", [17]),
+            ("remind me at 6 pm to book the 7 pm and 9 pm shows", "Book the 7 pm and 9 pm shows", [18]),
+            ("remind me at 5 pm that shops open at 9 am and 6 pm", "Shops open at 9 am and 6 pm", [17]),
         ):
             with self.subTest(request=request):
                 route = router.match(request)
